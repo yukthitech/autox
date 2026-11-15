@@ -95,7 +95,7 @@ public abstract class Executor implements IExecutor
 	/**
 	 * Active execution logger.
 	 */
-	IExecutionLogger activeExecutionLogger;
+	protected IExecutionLogger activeExecutionLogger;
 	
 	protected Executor(Object executable, String childName)
 	{

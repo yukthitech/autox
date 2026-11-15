@@ -71,7 +71,7 @@ public class AutoxCliArguments
 	/**
 	 * Folder in which reports should be generated.
 	 */
-	@CliArgument(name = "rf", longName = "reports-folder", description = "Folder in which reports should be generated.", required = true)
+	@CliArgument(name = "rf", longName = "reports-folder", description = "Folder in which reports should be generated. Required for CLI suite/function runs; optional for interactive AutoxSession (omit for Log4j-only logging).", required = false)
 	private String reportsFolder;
 	
 	/**

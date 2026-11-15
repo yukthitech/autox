@@ -54,6 +54,15 @@ public class TAutoxSession extends BaseTestCases
 		};
 	}
 	
+	private static String[] sessionArgsWithoutReportFolder()
+	{
+		return new String[] {
+				"-prop", "./src/test/resources/app.properties",
+				"-rod", "true",
+				"-flmt", "./src/test/resources/test-suites"
+		};
+	}
+	
 	@Test
 	public void testRunFunctionMultipleTimesAndRestart() throws Exception
 	{
@@ -202,6 +211,25 @@ public class TAutoxSession extends BaseTestCases
 	}
 	
 	@Test
+	public void testExecuteStepsUnknownFreeMarkerMethodThrows() throws Exception
+	{
+		try (AutoxSession session = AutoxSession.startInteractive(ContentStream.fromFile(APP_CONFIG),
+				sessionArgs("./output/session-execute-steps-fm-err")))
+		{
+			try
+			{
+				session.executeSteps("<s:log message=\"hello ${doesNotExistMethod()}\"/>");
+				Assert.fail("Expected exception for unknown FreeMarker method");
+			}catch(InvalidStateException ex)
+			{
+				Assert.assertTrue(ex.getMessage().contains("processing template")
+						|| ex.getMessage().contains("doesNotExistMethod"),
+						"Unexpected message: " + ex.getMessage());
+			}
+		}
+	}
+	
+	@Test
 	public void testDefaultSessionRejectsInteractiveApis() throws Exception
 	{
 		try (AutoxSession session = AutoxSession.start(ContentStream.fromFile(APP_CONFIG),
@@ -346,6 +374,68 @@ public class TAutoxSession extends BaseTestCases
 			
 			throw new RuntimeException(error.get());
 		}
+	}
+	
+	@Test
+	public void testInteractiveReportGeneratedOnClose() throws Exception
+	{
+		File reportFolder = new File("./output/session-report-links");
+		
+		try (AutoxSession session = AutoxSession.startInteractive(ContentStream.fromFile(APP_CONFIG),
+				sessionArgs(reportFolder.getPath())))
+		{
+			Assert.assertNotNull(session.getAutomationContext().getReportFolder());
+			
+			session.loadXml(ContentStream.fromString(
+					"<testData xmlns:s=\"http://autox.yukthitech.com/steps\">\n"
+					+ "  <function name=\"reportFnA\">\n"
+					+ "    <s:log message=\"report fn A\"/>\n"
+					+ "  </function>\n"
+					+ "  <function name=\"reportFnB\">\n"
+					+ "    <s:log message=\"report fn B\"/>\n"
+					+ "    <s:return value=\"string: b-ok\"/>\n"
+					+ "  </function>\n"
+					+ "</testData>",
+					"host:session-report.xml"));
+			
+			Assert.assertNull(session.runFunction("reportFnA"));
+			Assert.assertEquals(session.runFunction("reportFnB"), "b-ok");
+			
+			session.executeSteps("<s:log message=\"report executeSteps\"/>");
+		}
+		
+		Assert.assertTrue(new File(reportFolder, "index.html").isFile(), "index.html missing");
+		Assert.assertTrue(new File(reportFolder, "test-results.json").isFile(), "test-results.json missing");
+		Assert.assertTrue(new File(reportFolder, "logs").isDirectory(), "logs folder missing");
+		// Names must stay URL-safe so index.html System Log links resolve (no spaces / '#')
+		Assert.assertTrue(new File(reportFolder, "logs/tc_interactive-run_reportFnA-1.js").isFile(),
+				"expected tc_interactive-run_reportFnA-1.js");
+		Assert.assertTrue(new File(reportFolder, "logs/tc_interactive-run_reportFnB-2.js").isFile(),
+				"expected tc_interactive-run_reportFnB-2.js");
+		Assert.assertTrue(new File(reportFolder, "logs/tc_interactive-run_executeSteps-3.js").isFile(),
+				"expected tc_interactive-run_executeSteps-3.js");
+	}
+	
+	@Test
+	public void testInteractiveWithoutReportFolderUsesLog4jOnly() throws Exception
+	{
+		try (AutoxSession session = AutoxSession.startInteractive(ContentStream.fromFile(APP_CONFIG),
+				sessionArgsWithoutReportFolder()))
+		{
+			Assert.assertNull(session.getAutomationContext().getReportFolder());
+			
+			session.loadXml(ContentStream.fromString(
+					"<testData xmlns:s=\"http://autox.yukthitech.com/steps\">\n"
+					+ "  <function name=\"noReportFn\">\n"
+					+ "    <s:log message=\"no report folder\"/>\n"
+					+ "  </function>\n"
+					+ "</testData>",
+					"host:session-no-report.xml"));
+			
+			Assert.assertNull(session.runFunction("noReportFn"));
+		}
+		
+		Assert.assertNull(AutomationContext.getInstance());
 	}
 	
 	@FunctionalInterface

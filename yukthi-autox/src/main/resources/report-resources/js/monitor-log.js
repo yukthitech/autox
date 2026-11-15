@@ -1,10 +1,9 @@
-$.application.controller("monitorController", function($scope){
+document.addEventListener("DOMContentLoaded", function()
+{
+	var VueApi = window.Vue;
 
-	/**
-	 * Escape text so ng-bind-html shows it as plain content (not HTML tags).
-	 * Content is read via jQuery .text() which decodes entities from the server-escaped pre block.
-	 */
-	function escapeHtml(text) {
+	function escapeHtml(text)
+	{
 		return String(text)
 			.replace(/&/g, "&amp;")
 			.replace(/</g, "&lt;")
@@ -13,125 +12,140 @@ $.application.controller("monitorController", function($scope){
 			.replace(/'/g, "&#39;");
 	}
 
-	/**
-	 * Create dummy records
-	 */
-	$scope.initContent = function(){
-		
-		var content = $("#logContentContainer").text().trim();
-		var contentArr = content.split("\n");
-		
-		var messages = [];
-		
-		for(var i = 0 ; i < contentArr.length ; i++)
+	VueApi.createApp({
+		data: function()
 		{
-			var line = contentArr[i];
-			
-			// Skip blank lines but keep leading indentation (stack frames).
-			if(!line || /^\s*$/.test(line))
+			return {
+				searchByMessage: "",
+				messages: []
+			};
+		},
+		computed: {
+			filteredMessages: function()
 			{
-				continue;
-			}
+				var self = this;
 
-			var escaped = escapeHtml(line);
-			escaped = escaped.replace(/\t/g, "&nbsp;&nbsp;&nbsp;&nbsp;");
-			escaped = escaped.replace(/ /g, "&nbsp;");
-			
-			var obj = {"lineNo" : (i + 1), "line" : escaped};
-			messages.push(obj);
-		}
-		
-		$scope.messages = messages;
-	};
-	
-	/**
-	 * Goto
-	 */
-	goToLine = $.proxy(function(event){
-		var line = $(event.target).attr("data-line-no"); 
-		
-		this.$scope.searchByMessage = "";
-		
-		var location = window.location.href;
-		
-		if(location.indexOf("#") > 0)
-		{
-			location = location.substr(0, location.indexOf("#"));
-		}
-
-		try
-		{
-			this.$scope.$apply();
-		}catch(ex)
-		{}
-		
-		window.location.href = location + "#line_" + line;		
-	}, {"$scope": $scope});
-	
-	
-	/**
-	 * Wraps the <code> elements with <pre> tag and highlights them.
-	 */
-	$scope.highlightCode = function() {
-		$("pre code").unwrap();
-		$("code").wrap('<pre style="padding: 4px; margin: 0.5em; display: inline-block;"></pre>');
-		
-		$('pre code').each(function(i, block) {
-			hljs.highlightBlock(block);
-		});	
-	};
-
-	/**
-	 * Hihhlights all <code> elements and this function is made for use with filters.
-	 */
-	$scope.highlightFilter = function() {
-		
-		$scope.highlightCode();
-		
-		return function() {
-			return true;
-		};
-	};
-	
-	/**
-	 * Gets invoked on change of level.
-	 */
-	$scope.onChangeLevel = function(data){
-		$scope.filterLevel = data;
-	};
-	
-	/**
-	 * Filter function to filter the logs. 
-	 */
-	$scope.filterLogs = function() {
-		var filterFunc = function(item) {
-			var res = true;
-			
-			if($scope.searchByMessage && $scope.searchByMessage.length > 0)
-			{
-				var searchByMessage = $scope.searchByMessage.toLowerCase().trim();
-				var filters = searchByMessage.split(/\s*\|\s*/);
-				res = false;
-
-				for(var i = 0; i < filters.length; i++)
+				return this.messages.filter(function(item)
 				{
-					if(filters[i].length <= 0)
+					if(!self.searchByMessage || self.searchByMessage.length <= 0)
+					{
+						return true;
+					}
+
+					var searchByMessage = self.searchByMessage.toLowerCase().trim();
+					var filters = searchByMessage.split(/\s*\|\s*/);
+
+					for(var i = 0; i < filters.length; i++)
+					{
+						if(filters[i].length <= 0)
+						{
+							continue;
+						}
+
+						if(item.line.toLowerCase().indexOf(filters[i]) >= 0)
+						{
+							return true;
+						}
+					}
+
+					return false;
+				});
+			}
+		},
+		mounted: function()
+		{
+			this.initContent();
+		},
+		updated: function()
+		{
+			var self = this;
+			this.$nextTick(function()
+			{
+				self.highlightCode();
+			});
+		},
+		methods: {
+			initContent: function()
+			{
+				var container = document.getElementById("logContentContainer");
+				var content = container ? container.textContent.trim() : "";
+				var contentArr = content.split("\n");
+				var messages = [];
+
+				for(var i = 0; i < contentArr.length; i++)
+				{
+					var line = contentArr[i];
+
+					// Skip blank lines but keep leading indentation (stack frames).
+					if(!line || /^\s*$/.test(line))
 					{
 						continue;
 					}
-					
-					if(item.line.toLowerCase().indexOf(filters[i]) >= 0)
-					{
-						res = true;
-						break;
-					}
+
+					var escaped = escapeHtml(line);
+					escaped = escaped.replace(/\t/g, "&nbsp;&nbsp;&nbsp;&nbsp;");
+					escaped = escaped.replace(/ /g, "&nbsp;");
+
+					messages.push({
+						lineNo: (i + 1),
+						line: escaped
+					});
 				}
+
+				this.messages = messages;
+			},
+			highlightCode: function()
+			{
+				if(typeof hljs === "undefined")
+				{
+					return;
+				}
+
+				var codeBlocks = document.querySelectorAll("#app code");
+
+				for(var i = 0; i < codeBlocks.length; i++)
+				{
+					var block = codeBlocks[i];
+
+					if(!block.parentElement || block.parentElement.tagName !== "PRE")
+					{
+						var pre = document.createElement("pre");
+						pre.setAttribute("style", "padding: 4px; margin: 0.5em; display: inline-block;");
+						block.parentNode.insertBefore(pre, block);
+						pre.appendChild(block);
+					}
+
+					if(block.getAttribute("data-highlighted") === "yes")
+					{
+						continue;
+					}
+
+					hljs.highlightElement(block);
+				}
+			},
+			goToLine: function(line)
+			{
+				this.searchByMessage = "";
+
+				var location = window.location.href;
+
+				if(location.indexOf("#") > 0)
+				{
+					location = location.substr(0, location.indexOf("#"));
+				}
+
+				var self = this;
+				this.$nextTick(function()
+				{
+					window.location.href = location + "#line_" + line;
+					var el = document.getElementById("line_" + line);
+
+					if(el)
+					{
+						el.scrollIntoView({ block: "center" });
+					}
+				});
 			}
-			
-			//$scope.highlightCode();
-			return res;
-		};
-		
-		return filterFunc;
-	};
+		}
+	}).mount("#app");
 });

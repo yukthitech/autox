@@ -7,27 +7,20 @@
 	    
    	    <title>Yukthi - System Log</title>
 	    
-	    <!-- jQuery (necessary for Bootstrap's JavaScript plugins) -->
-	    <script src="js/jquery-2.2.0.js"></script>
-	    
-	    <script src="js/angular.js"></script>
-	    <script src="js/angular-sanitize.min.js"></script>
-	    <script src="js/angular-app.js"></script>
-	    
-		<link href="css/bootstrap.min.css" rel="stylesheet">
+		<script src="https://cdn.jsdelivr.net/npm/vue@3.5.45/dist/vue.global.prod.js"></script>
+		<link href="https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/dist/css/bootstrap.min.css" rel="stylesheet">
+		<link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
 		<link href="css/common.css" rel="stylesheet">
-		
-	    <!-- Include all compiled plugins (below), or include individual files as needed -->
-	    <script src="js/bootstrap.min.js"></script>
 	    
 	    <script id="logScript" src="js/log.js"></script>
 	    
-	    <link href="highlight/styles/agate.css" rel="stylesheet">
-	    <script src="highlight/highlight.pack.js"></script>
+	    <link href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.11.1/build/styles/agate.min.css" rel="stylesheet">
+	    <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.11.1/build/highlight.min.js"></script>
 	    
 	</head>
 	
-	<body ng-app="application" ng-controller="testLogAppController" ng-init="fetchJsonObjects()">
+	<body>
+		<div id="app">
 		
 		<div style="margin: 0; padding: 0; position: fixed; top: 0; width: 100%; height: 4em; background-color: rgb(2,5,14);
 				border-bottom: 2px solid grey;">
@@ -42,21 +35,21 @@
 					</td>
 					
 					<td style="text-align: right; width: 1em; white-space: nowrap;">
-						<input placeholder="Search by message [Multiple values separated by | ]" ng-model="searchByMessage" class="filterField" 
+						<input placeholder="Search by message [Multiple values separated by | ]" v-model="searchByMessage" class="filterField" 
 							style="width: 30em;"/>
 
-						<div class="btn-group" style="margin-right: 2em;">
+						<div class="btn-group" :class="{ open: levelDropdownOpen }" style="margin-right: 2em;">
 						    <button type="button" class="btn btn-primary" style="max-width: 10em; min-width: 10em;">
 						    	{{filterLevel}}
 						    </button>
 						    
-						    <button type="button" class="btn btn-primary dropdown-toggle" data-toggle="dropdown">
+						    <button type="button" class="btn btn-primary dropdown-toggle" @click.stop="levelDropdownOpen = !levelDropdownOpen">
 						      <span class="caret"></span>
 						    </button>
 						    
 						    <ul class="dropdown-menu" role="menu">
-						      <li ng-repeat="level in levels">
-						      	<a href="#" ng-click="onChangeLevel(level)">{{level}}</a>
+						      <li v-for="level in levels" :key="level">
+						      	<a href="#" @click.prevent="onChangeLevel(level)">{{level}}</a>
 						      </li>
 						    </ul>
 						</div>
@@ -94,47 +87,57 @@
 					<th style="">Message</th>
 					<th style="width: 1em;">Time</th>
 				</tr>
-				<tr ng-repeat="message in messages | filter:filterLogs() | filter:highlightFilter()" ng-show="message.display">
-					<th style="padding: 0px; font-size: 1.2rem; text-align: right; padding-right: 0.5rem; padding-left: 0.5rem; cursor: pointer;" onclick="goToLine(event)" data-line-no="{{message.lineNo}}">
-						<a style="color: white;" data-line-no="{{message.lineNo}}">{{message.lineNo}}</a>
+				<tr v-for="message in filteredMessages" :key="message.lineNo" v-show="message.display" :id="'line_' + message.lineNo">
+					<th style="padding: 0px; font-size: 1.2rem; text-align: right; padding-right: 0.5rem; padding-left: 0.5rem; cursor: pointer;" @click.prevent="goToLine(message.lineNo)">
+						<a style="color: white;" href="#">{{message.lineNo}}</a>
 					</th>
-					<td ng-class="getLogClass(message.logLevel)">
+					<td :class="getLogClass(message.logLevel)">
 						{{message.logLevel}}
 					</td>
-					<td ng-class="getLogClass(message.logLevel)">
+					<td :class="getLogClass(message.logLevel)">
 						{{message.source}}
 						<br/><span style="color: rgb(128,128,128)">[{{message.javaSource}}]</span>
 					</td>
-					<td style="text-align: left; word-break: break-word;" ng-class="getLogClass(message.logLevel)">
-						<div ng-bind-html="replaceMessage(message.message) | unsafe">
+					<td style="text-align: left; word-break: break-word;" :class="getLogClass(message.logLevel)">
+						<div v-html="replaceMessage(message.message)">
 						</div>
 							
-						<a ng-if="message.imageFileName" href="./logs/{{message.imageFileName}}">
-					       <img alt="{{message.imageFileName}}" src="./logs/{{message.imageFileName}}" 
+						<a v-if="message.imageFileName" :href="'./logs/' + message.imageFileName">
+					       <img :alt="message.imageFileName" :src="'./logs/' + message.imageFileName" 
 					       	style="width: 50em; border: 1px solid black;"/>
 					    </a>
-						<a ng-if="message.fileName && message.fileName.endsWith('.mhtml')" href="./logs/{{message.fileName}}" target="_blank">
-					       <img alt="HTML Snapshot" src="./img/mhtml-file.png" 
-					       		style="width: 5em; height: 5em; margin-top: 1em; margin-left: 2em;"/>
+						<a v-if="message.fileName && message.fileName.endsWith('.mhtml')" :href="'./logs/' + message.fileName" target="_blank"
+							class="attachment-link" title="HTML Snapshot">
+							<span class="fa-stack fa-2x attachment-icon attachment-icon-mhtml">
+								<i class="fa fa-file-code-o fa-stack-2x"></i>
+							</span>
 					    </a>
-						<a ng-if="message.fileName && message.fileName.endsWith('.zip')" href="./logs/{{message.fileName}}" target="_blank">
-					       <img alt="Trace Zip" src="./img/zip-file.png" 
-					       		style="width: 5em; height: 5em; margin-top: 1em; margin-left: 2em;"/>
+						<a v-if="message.fileName && message.fileName.endsWith('.zip')" :href="'./logs/' + message.fileName" target="_blank"
+							class="attachment-link" title="Trace Zip">
+							<span class="fa-stack fa-2x attachment-icon attachment-icon-zip">
+								<i class="fa fa-file-archive-o fa-stack-2x"></i>
+							</span>
 					    </a>
-						<a ng-if="message.fileName && message.fileName.endsWith('.mp4')" href="./logs/{{message.fileName}}">
-					       <img alt="Log" src="./img/mp4-file.png" 
-					       		style="width: 5em; height: 5em; margin-top: 1em; margin-left: 2em;"/>
+						<a v-if="message.fileName && message.fileName.endsWith('.mp4')" :href="'./logs/' + message.fileName"
+							class="attachment-link" title="Video">
+							<span class="fa-stack fa-2x attachment-icon attachment-icon-video">
+								<i class="fa fa-file-video-o fa-stack-2x"></i>
+							</span>
 					    </a>
-						<a ng-if="message.fileName && !message.fileName.endsWith('.mp4') && !message.fileName.endsWith('.mhtml') && !message.fileName.endsWith('.zip')" href="./logs/{{message.fileName}}">
-					       <img alt="Log" src="./img/log-file.png" 
-					       		style="width: 5em; height: 5em; margin-top: 1em; margin-left: 2em;"/>
+						<a v-if="message.fileName && !message.fileName.endsWith('.mp4') && !message.fileName.endsWith('.mhtml') && !message.fileName.endsWith('.zip')" :href="'./logs/' + message.fileName"
+							class="attachment-link" title="Log File">
+							<span class="fa-stack fa-2x attachment-icon attachment-icon-log">
+								<i class="fa fa-file-o fa-stack-2x"></i>
+								<span class="fa-stack-1x attachment-log-label">log</span>
+							</span>
 					    </a>
 					</td>
-					<td style="white-space: nowrap;" ng-class="message.logLevel == 'ERROR' ? 'errorVal' : 'defaultVal'">
+					<td style="white-space: nowrap;" :class="message.logLevel == 'ERROR' ? 'errorVal' : 'defaultVal'">
 						{{message.timeStr}}
 					</td>
 				</tr>
 			</table>
+		</div>
 		</div>
 	</body>
 </html>

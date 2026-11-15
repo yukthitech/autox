@@ -81,7 +81,9 @@ public class ReportDataManager implements IReportDataManager
 		
 		public ExecutorDetails(Executor executor)
 		{
-			if(executor instanceof FunctionExecutor)
+			// Single-function CLI (-fn) uses FunctionResult at the report root.
+			// Nested FunctionExecutors (e.g. under an interactive session) use status reports as children.
+			if(executor instanceof FunctionExecutor && executor.getParentExecutor() == null)
 			{
 				Function function = (Function) executor.getExecutable();
 				functionResult = new FunctionResult(function.getName());

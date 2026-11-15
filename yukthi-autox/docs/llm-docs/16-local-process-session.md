@@ -20,6 +20,13 @@ Use AutoX as an in-process library (not only via `AutomationLauncher` CLI). A ho
 - **Normal / CLI** (`start(..., eventManager)`): suite executors use the plugin **pool**. `runFunction`, `executeSteps`, and `getPluginSession` are **not** available (throw `InvalidStateException`).
 - Use `getPluginSession(...).execute(ui -> ...)` for Playwright APIs from any host thread (marshaled onto the interactive worker).
 
+## Reports (interactive)
+
+- Pass **`-rf` / `--reports-folder`** to enable HTML reporting. On `close()`, AutoX writes `index.html`, `test-results.json`, and step logs under that folder (folder is cleared at session start, same as CLI).
+- Each `runFunction` / `executeSteps` becomes a section under one interactive-run suite in the report.
+- **Omit `-rf`** for Log4j-only logging (no report folder delete, no HTML generation). Useful for lightweight embed hosts.
+- CLI suite/`-fn` runs still **require** `-rf`.
+
 ## Starting an interactive session
 
 ```java
@@ -28,15 +35,16 @@ import com.yukthitech.autox.session.AutoxSession;
 
 File appConfig = new File("./src/test/resources/app-configuration.xml");
 String[] args = {
-    "-rf", "./output/embed-run",
+    "-rf", "./output/embed-run",             // optional for interactive; enables HTML report on close()
     "-prop", "./src/test/resources/app.properties",
-    "-rod", "true",                          // do not open report in browser
+    "-rod", "true",                          // CLI browser-open flag (interactive close does not open browser)
     "-flmt", "./src/test/resources/test-suites" // optional folder limit
 };
 
 try (AutoxSession session = AutoxSession.startInteractive(ContentStream.fromFile(appConfig), args))
 {
     // load + run (see below)
+    // close() generates report when -rf was set
 }
 ```
 
@@ -47,7 +55,7 @@ ContentStream.fromString(xml, "host:checkout-flow.xml");
 ContentStream.fromFile(appConfigFile);
 ```
 
-Pass the same extended CLI args you would after the app-config path on the launcher (reports folder, properties, filters, etc.). See [10-running-tests.md](10-running-tests.md).
+Pass the same extended CLI args you would after the app-config path on the launcher (optional reports folder, properties, filters, etc.). See [10-running-tests.md](10-running-tests.md).
 
 ## Loading XML
 

@@ -46,7 +46,7 @@ public class PropertyReserveNodeHandler implements IReserveNodeHandler
 		}
 
 		@Override
-		public void addText(String text) 
+		public void setText(String text) 
 		{
 			this.text.append(text);
 		}

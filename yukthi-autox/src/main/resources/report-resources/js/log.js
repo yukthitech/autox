@@ -1,216 +1,223 @@
-$.application.controller('testLogAppController', function($scope){
-	
-	$scope.filterLevel = "LEVEL";
-	$scope.levels = ["ALL", "DEBUG", "SUMMARY", "WARN", "ERROR", "INFO", "TRACE"];
-	
-	/**
-	 * Gets invoked on init.
-	 */
-	$scope.fetchJsonObjects = function(){
-		
-		var urlStr = (window.location).search;
-		
-		urlStr = "./logs/" + urlStr.slice(1, urlStr.length) + ".js";
-		$scope.importScript(urlStr, $scope.displayLogs);
-	};
-	
-	/**
-	 * Import required js file.
-	 */
-	$scope.importScript = function (sSrc, fOnload){
-		
-		  var oScript = document.createElement("script");
-		  oScript.type = "text\/javascript";
-		  
-		  if(fOnload) 
-		  { 
-			 oScript.onload = fOnload; 
-		  }
-		  
-		 var logScript = document.getElementById('logScript');
-			
-		 logScript.parentNode.insertBefore(oScript, logScript);
-		 oScript.src = sSrc;
-	};
-	
-	/**
-	 * Display all the messages
-	 */
-	$scope.displayLogs = function(){
-		
-		//logData global variable present in included js file.
-		$scope.testLogs = {};
-		$scope.messages = [];
-		var lineNo = 1;
-		
-		for(var i = 0 ; i < logs.length ; i++)
-		{
-			if(logs[i].type == 'Header')
-			{
-				$scope.testLogs.name = logs[i].executorName;
-				$scope.testLogs.description = logs[i].executorDescription;
-				$scope.testLogs.startTimeStr = logs[i].startTimeStr;
-				continue;
-			}
-			
-			if(logs[i].type == 'Footer')
-			{
-				$scope.testLogs.status = logs[i].status;
-				$scope.testLogs.endTimeStr = logs[i].endTimeStr;
-				$scope.testLogs.timeTaken = logs[i].timeTaken;
-				continue;
-			}
+document.addEventListener("DOMContentLoaded", function()
+{
+	var VueApi = window.Vue;
 
-			$scope.messages.push(logs[i]);
-			logs[i].display = true;
-			logs[i].lineNo = lineNo;
-			
-			lineNo++;
-		}
-		
-		try
+	VueApi.createApp({
+		data: function()
 		{
-			$scope.$apply();
-		}catch(ex)
-		{}
-		
-		$scope.highlightCode();
-	};
-
-	/**
-	 * Wraps the <code> elements with <pre> tag and highlights them.
-	 */
-	$scope.highlightCode = function() {
-		$("pre code").unwrap();
-		$("code").wrap('<pre style="padding: 4px; margin: 0.5em; display: inline-block;"></pre>');
-		
-		$('pre code').each(function(i, block) {
-			hljs.highlightBlock(block);
-		});	
-	};
-	
-	/**
-	 * Hihhlights all <code> elements and this function is made for use with filters.
-	 */
-	$scope.highlightFilter = function() {
-		
-		$scope.highlightCode();
-		
-		return function() {
-			return true;
-		};
-	};
-	
-	/**
-	 * Gets invoked on change of level.
-	 */
-	$scope.onChangeLevel = function(data){
-		$scope.filterLevel = data;
-	};
-	
-	/**
-	 * Filter function to filter the logs. 
-	 */
-	$scope.filterLogs = function() {
-		var filterFunc = function(item) {
-			
-			if($scope.filterLevel != "ALL" && $scope.filterLevel != "LEVEL")
+			return {
+				filterLevel: "LEVEL",
+				levels: ["ALL", "DEBUG", "SUMMARY", "WARN", "ERROR", "INFO", "TRACE"],
+				levelDropdownOpen: false,
+				searchByMessage: "",
+				testLogs: {},
+				messages: []
+			};
+		},
+		computed: {
+			filteredMessages: function()
 			{
-				if($scope.filterLevel != item.logLevel)
+				var self = this;
+
+				return this.messages.filter(function(item)
 				{
-					$scope.highlightCode();
-					return false;
+					if(self.filterLevel != "ALL" && self.filterLevel != "LEVEL")
+					{
+						if(self.filterLevel != item.logLevel)
+						{
+							return false;
+						}
+					}
+
+					if(self.searchByMessage && self.searchByMessage.length > 0)
+					{
+						var searchByMessage = self.searchByMessage.toLowerCase().trim();
+						var filters = searchByMessage.split(/\s*\|\s*/);
+						var matched = false;
+
+						for(var i = 0; i < filters.length; i++)
+						{
+							if(filters[i].length <= 0)
+							{
+								continue;
+							}
+
+							if(item.message && item.message.toLowerCase().indexOf(filters[i]) >= 0)
+							{
+								matched = true;
+								break;
+							}
+						}
+
+						return matched;
+					}
+
+					return true;
+				});
+			}
+		},
+		mounted: function()
+		{
+			var self = this;
+
+			document.addEventListener("click", function()
+			{
+				self.levelDropdownOpen = false;
+			});
+
+			this.fetchJsonObjects();
+		},
+		updated: function()
+		{
+			var self = this;
+			this.$nextTick(function()
+			{
+				self.highlightCode();
+			});
+		},
+		methods: {
+			fetchJsonObjects: function()
+			{
+				var urlStr = window.location.search;
+				urlStr = "./logs/" + urlStr.slice(1, urlStr.length) + ".js";
+				this.importScript(urlStr, this.displayLogs.bind(this));
+			},
+			importScript: function(sSrc, fOnload)
+			{
+				var oScript = document.createElement("script");
+				oScript.type = "text/javascript";
+
+				if(fOnload)
+				{
+					oScript.onload = fOnload;
 				}
-			}
-			
-			var res = true;
-			
-			if($scope.searchByMessage && $scope.searchByMessage.length > 0)
-			{
-				var searchByMessage = $scope.searchByMessage.toLowerCase().trim();
-				var filters = searchByMessage.split(/\s*\|\s*/);
-				res = false;
 
-				for(var i = 0; i < filters.length; i++)
+				var logScript = document.getElementById("logScript");
+				logScript.parentNode.insertBefore(oScript, logScript);
+				oScript.src = sSrc;
+			},
+			displayLogs: function()
+			{
+				this.testLogs = {};
+				this.messages = [];
+				var lineNo = 1;
+
+				for(var i = 0; i < logs.length; i++)
 				{
-					if(filters[i].length <= 0)
+					if(logs[i].type == "Header")
+					{
+						this.testLogs.name = logs[i].executorName;
+						this.testLogs.description = logs[i].executorDescription;
+						this.testLogs.startTimeStr = logs[i].startTimeStr;
+						continue;
+					}
+
+					if(logs[i].type == "Footer")
+					{
+						this.testLogs.status = logs[i].status;
+						this.testLogs.endTimeStr = logs[i].endTimeStr;
+						this.testLogs.timeTaken = logs[i].timeTaken;
+						continue;
+					}
+
+					logs[i].display = true;
+					logs[i].lineNo = lineNo;
+					this.messages.push(logs[i]);
+					lineNo++;
+				}
+			},
+			highlightCode: function()
+			{
+				if(typeof hljs === "undefined")
+				{
+					return;
+				}
+
+				var codeBlocks = document.querySelectorAll("#app code");
+
+				for(var i = 0; i < codeBlocks.length; i++)
+				{
+					var block = codeBlocks[i];
+
+					if(!block.parentElement || block.parentElement.tagName !== "PRE")
+					{
+						var pre = document.createElement("pre");
+						pre.setAttribute("style", "padding: 4px; margin: 0.5em; display: inline-block;");
+						block.parentNode.insertBefore(pre, block);
+						pre.appendChild(block);
+					}
+
+					if(block.getAttribute("data-highlighted") === "yes")
 					{
 						continue;
 					}
-					
-					if(item.message && item.message.toLowerCase().indexOf(filters[i]) >= 0)
-					{
-						res = true;
-						break;
-					}
+
+					hljs.highlightElement(block);
+				}
+			},
+			onChangeLevel: function(data)
+			{
+				this.filterLevel = data;
+				this.levelDropdownOpen = false;
+			},
+			replaceMessage: function(message)
+			{
+				if(!message)
+				{
+					return "";
+				}
+
+				var result = message.replace(/\n/g, "<BR/>");
+				result = result.replace(/\t/g, "&nbsp;&nbsp;&nbsp;&nbsp;");
+				return result;
+			},
+			getLogClass: function(level)
+			{
+				if(level == "ERROR")
+				{
+					return "errorVal";
+				}
+
+				if(level == "WARN")
+				{
+					return "warnVal";
+				}
+
+				if(level == "INFO")
+				{
+					return "infoVal";
+				}
+
+				return "defaultVal";
+			},
+			goToLine: function(line)
+			{
+				this.searchByMessage = "";
+				this.filterLevel = "ALL";
+
+				var location = window.location.href;
+
+				if(location.indexOf("#") > 0)
+				{
+					location = location.substr(0, location.indexOf("#"));
+				}
+
+				var self = this;
+				this.$nextTick(function()
+				{
+					window.location.href = location + "#line_" + line;
+					self.scrollToLine(line);
+				});
+			},
+			scrollToLine: function(line)
+			{
+				var el = document.getElementById("line_" + line);
+
+				if(el)
+				{
+					el.scrollIntoView({ block: "center" });
 				}
 			}
-			
-			//$scope.highlightCode();
-			return res;
-		};
-		
-		return filterFunc;
-	};
-	
-	/**
-	 * Replace the message.
-	 */
-	$scope.replaceMessage = function(message){
-		
-		if(!message)
-		{
-			return "";
 		}
-		
-		var result = message.replace(/\n/g, "<BR/>");
-		result = result.replace(/\t/g, "&nbsp;&nbsp;&nbsp;&nbsp;");
-		
-		return result;
-		
-	};
-	
-	$scope.getLogClass = function(level) {
-		if(level == "ERROR")
-		{
-			return "errorVal";
-		}
-
-		if(level == "WARN")
-		{
-			return "warnVal";
-		}
-		
-		if(level == "INFO")
-		{
-			return "infoVal";
-		}
-
-		return "defaultVal";
-	};
-	
-	/**
-	 * Goto
-	 */
-	goToLine = $.proxy(function(event){
-		var line = $(event.target).attr("data-line-no"); 
-		
-		this.$scope.searchByMessage = "";
-		this.$scope.filterLevel = "ALL";
-		
-		var location = window.location.href;
-		
-		if(location.indexOf("#") > 0)
-		{
-			location = location.substr(0, location.indexOf("#"));
-		}
-
-		try
-		{
-			this.$scope.$apply();
-		}catch(ex)
-		{}
-		
-		window.location.href = location + "#line_" + line;		
-	}, {"$scope": $scope});
+	}).mount("#app");
 });

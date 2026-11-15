@@ -133,6 +133,8 @@
 					return db.AUTOX_TEST.findOne({"name": "testObj"}, {"_id": 0});
 				</script>
 			</s:mongo-js>
+			
+			<s:assert-equals actual="prop: attr.objFromDb.time" expected="attr: time"/>
 
 			<s:assert-equals actual="attr: objFromDb">
 				<expected>json(jel=true):

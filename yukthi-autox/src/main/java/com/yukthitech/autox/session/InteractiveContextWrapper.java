@@ -71,8 +71,8 @@ final class InteractiveContextWrapper implements IContextWrapper
 			}
 		});
 		
-		InteractiveSessionExecutor liveExecutor = new InteractiveSessionExecutor();
 		AtomicReference<AutomationContext> contextRef = new AtomicReference<>();
+		AtomicReference<InteractiveSessionExecutor> liveExecutorRef = new AtomicReference<>();
 		
 		Future<?> init = worker.submit(() ->
 		{
@@ -80,8 +80,12 @@ final class InteractiveContextWrapper implements IContextWrapper
 			{
 				AutomationContext ctx = AutoxSession.createContext(appConfiguration, extendedCommandLineArgs,
 						automationEventManager);
+				boolean reportingEnabled = ctx.getReportFolder() != null;
+				InteractiveSessionExecutor liveExecutor = new InteractiveSessionExecutor(reportingEnabled);
 				ctx.getExecutionContextManager().bindLiveExecutor(liveExecutor);
+				liveExecutor.startReporting();
 				contextRef.set(ctx);
+				liveExecutorRef.set(liveExecutor);
 			}catch(Exception ex)
 			{
 				throw new RuntimeException(ex);
@@ -114,7 +118,12 @@ final class InteractiveContextWrapper implements IContextWrapper
 			throw new InvalidStateException("Interrupted while starting interactive session", ex);
 		}
 		
-		return new InteractiveContextWrapper(contextRef.get(), worker, liveExecutor);
+		return new InteractiveContextWrapper(contextRef.get(), worker, liveExecutorRef.get());
+	}
+	
+	InteractiveSessionExecutor getLiveExecutor()
+	{
+		return liveExecutor;
 	}
 	
 	@Override
@@ -169,6 +178,14 @@ final class InteractiveContextWrapper implements IContextWrapper
 		{
 			Future<?> shutdown = worker.submit(() ->
 			{
+				try
+				{
+					liveExecutor.finishReporting();
+				}catch(Exception ex)
+				{
+					logger.warn("Error while generating interactive session report", ex);
+				}
+				
 				try
 				{
 					context.getExecutionContextManager().unbindLiveExecutor(liveExecutor);

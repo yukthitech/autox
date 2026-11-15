@@ -61,3 +61,53 @@ td
 	padding: 0.5em;
 	border-radius: 8px;	
 }
+
+.attachment-link
+{
+	display: inline-block;
+	margin-top: 0.8em;
+	margin-left: 1.5em;
+	text-decoration: none;
+	vertical-align: middle;
+}
+
+.attachment-icon
+{
+	transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.attachment-link:hover .attachment-icon
+{
+	transform: scale(1.08);
+	opacity: 0.9;
+}
+
+.attachment-icon-zip
+{
+	color: #d35400;
+}
+
+.attachment-icon-video
+{
+	color: #8e44ad;
+}
+
+.attachment-icon-mhtml
+{
+	color: #16a085;
+}
+
+.attachment-icon-log
+{
+	color: #2980b9;
+}
+
+.attachment-log-label
+{
+	font-family: Arial, Helvetica, sans-serif;
+	font-size: 0.55em;
+	font-weight: bold;
+	line-height: 1.9em;
+	color: #1a5276;
+	text-transform: lowercase;
+}

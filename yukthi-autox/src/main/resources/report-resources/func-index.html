@@ -7,19 +7,10 @@
 	    
 		<title>Function Results</title>
 		
-		<link href="css/bootstrap.min.css" rel="stylesheet">
-		
-		<!-- jQuery (necessary for Bootstrap's JavaScript plugins) -->
-	    <script src="js/jquery-2.2.0.js"></script>
-	    
-	    <!-- Include all compiled plugins (below), or include individual files as needed -->
-	    <script src="js/bootstrap.min.js"></script>
+		<link href="https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/dist/css/bootstrap.min.css" rel="stylesheet">
 		<link href="css/common.css" rel="stylesheet">
 	    
-		<script src="js/angular.js"></script>
-	    <script src="js/angular-sanitize.min.js"></script>
-	    <script src="js/angular-app.js"></script>
-		
+		<script src="https://cdn.jsdelivr.net/npm/vue@3.5.45/dist/vue.global.prod.js"></script>
 		<script type="text/javascript" src="test-results.js"></script>
 		<script src="js/index.js"></script>
 
@@ -76,7 +67,8 @@
 		</style>
 	</head>
 	
-	<body ng-app="application" ng-controller="testAutomationAppController" ng-init="fetchObjects()">
+	<body>
+		<div id="app">
 		
 		<div style="margin: 0; padding: 0; position: fixed; top: 0; width: 100%; height: 4em; background-color: rgb(2,5,14);
 				border-bottom: 2px solid grey;">
@@ -108,7 +100,7 @@
 				</tr>
 				<tr>
 					<th style="width: 0px; text-align: right;">Status: </th>
-					<td style="text-align: left;" ng-class="testResults.functionResult.executionDetails.statusStr == 'SUCCESSFUL' ? 'successVal' : 'errorVal'">
+					<td style="text-align: left;" :class="testResults.functionResult.executionDetails.statusStr == 'SUCCESSFUL' ? 'successVal' : 'errorVal'">
 						{{testResults.functionResult.executionDetails.status}}
 					</td>
 				</tr>
@@ -121,8 +113,8 @@
 				<tr>
 					<th style="width: 0px; text-align: right;">Logs: </th>
 					<td class="defaultVal" style="text-align: left;">
-						<a href="./log.html?func_{{testResults.functionResult.name}}" style="display: block;">System Log</a>
-						<a  ng-repeat="(key,val) in testResults.functionResult.monitorLogs" href="logs/{{val}}" style="color: brown; display: block;">
+						<a :href="'./log.html?func_' + testResults.functionResult.name" style="display: block;">System Log</a>
+						<a v-for="(val, key) in (testResults.functionResult.monitorLogs || {})" :key="key" :href="'logs/' + val" style="color: brown; display: block;">
 							{{key}}
 						</a>
 					</td>
@@ -138,6 +130,7 @@
 					</td>
 				</tr>
 			</table>
+		</div>
 		</div>
 	</body>
 </html>

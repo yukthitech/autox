@@ -1,131 +1,129 @@
-$.application.controller('testAutomationAppController', function($scope){
-	
-	$scope.status = "Test Case Status";
-	$scope.searchTestSuiteName = "";
-	$scope.searchTestCaseName = "";
-	
-	$scope.statusToName = {"Test Case Status" : "ALL", "All" : "ALL", "Success" : "SUCCESSFUL", "Error" : "ERRORED", "Failed" : "FAILED", "Skipped" : "SKIPPED"};
-	
-	/**
-	 * Gets invoked on init.
-	 */
-	$scope.fetchObjects = function(){
-		
-		//reportData global variable present in included js file.
-		$scope.testResults = reportData;
-		
-		$scope.testSuiteResults = $scope.testResults.testSuiteResults;
-		
-		for(var i = 0 ; i < $scope.testSuiteResults.length ; i++)
-		{
-			var obj = $scope.testSuiteResults[i];
-			obj.display = true;
-		}
-		 
-		 $scope.suiteNameToObj = {};
-		 var testResultsArr = [];
-		 for(var i = 0 ; i < $scope.testSuiteResults.length ; i++)
-		 {
-			 var testCaseResults = $scope.testSuiteResults[i].testCaseResults;
+document.addEventListener("DOMContentLoaded", function()
+{
+	var VueApi = window.Vue;
 
-			 for(var j = 0 ; j < testCaseResults.length ; j++)
-			 {
-				 var testCaseObj = testCaseResults[j];
-				 testCaseObj.filterByStatus = false; 
-				 testCaseObj.filterByTestCaseName = false;
-				 testCaseObj.display = true;
-			 }
-			 
-			 var obj = {"suiteName" : $scope.testSuiteResults[i].suiteName, "testCaseResults" : testCaseResults, "testSuiteResult": $scope.testSuiteResults[i]};
-			 obj.display = true;
-			 
-			 $scope.suiteNameToObj[obj.suiteName] = obj;
-			 testResultsArr.push(obj);
-		 }
-		 
-		$scope.testResultsArr = testResultsArr;
-	};
-	
-	/**
-	 * On change of status.
-	 */
-	$scope.onChangeStatus = function(dataDisplay){
-		$scope.status = dataDisplay;
-		$scope.applyFilter();
-	};
-	
-	$scope.applyFilter = function() {
-		var testCaseFilter = $scope.searchTestCaseName;
-		testCaseFilter = (testCaseFilter.trim().length > 0) ? testCaseFilter.trim().toLowerCase() : null;
-		
-		var testSuiteFilter = $scope.searchTestSuiteName;
-		testSuiteFilter = (testSuiteFilter.trim().length > 0) ? testSuiteFilter.trim().toLowerCase() : null;
-		
-		var statusFilter = $scope.statusToName[$scope.status];
-		statusFilter = (statusFilter != 'ALL') ? statusFilter : null;
-		
-		for(var i = 0 ; i < $scope.testSuiteResults.length ; i++)
+	VueApi.createApp({
+		data: function()
 		{
-			var testSuiteObj = $scope.testSuiteResults[i];
-			var testCaseResults = $scope.testSuiteResults[i].testCaseResults;
-			
-			testSuiteObj.display = false;
-			
-			if(testSuiteFilter && testSuiteObj.report.name.toLowerCase().indexOf(testSuiteFilter) < 0)
+			return {
+				status: "Test Case Status",
+				searchTestSuiteName: "",
+				searchTestCaseName: "",
+				statusDropdownOpen: false,
+				statusToName: {
+					"Test Case Status": "ALL",
+					"All": "ALL",
+					"Success": "SUCCESSFUL",
+					"Error": "ERRORED",
+					"Failed": "FAILED",
+					"Skipped": "SKIPPED"
+				},
+				testResults: {},
+				testSuiteResults: []
+			};
+		},
+		mounted: function()
+		{
+			this.fetchObjects();
+
+			var self = this;
+			document.addEventListener("click", function()
 			{
-				continue;
+				self.statusDropdownOpen = false;
+			});
+		},
+		methods: {
+			fetchObjects: function()
+			{
+				// reportData global variable present in included js file.
+				this.testResults = reportData || {};
+				this.testSuiteResults = this.testResults.testSuiteResults || [];
+
+				for(var i = 0; i < this.testSuiteResults.length; i++)
+				{
+					var suiteResult = this.testSuiteResults[i];
+					suiteResult.display = true;
+
+					var testCaseResults = suiteResult.testCaseResults || [];
+
+					for(var j = 0; j < testCaseResults.length; j++)
+					{
+						var testCaseObj = testCaseResults[j];
+						testCaseObj.filterByStatus = false;
+						testCaseObj.filterByTestCaseName = false;
+						testCaseObj.display = true;
+					}
+				}
+			},
+			onChangeStatus: function(dataDisplay)
+			{
+				this.status = dataDisplay;
+				this.statusDropdownOpen = false;
+				this.applyFilter();
+			},
+			applyFilter: function()
+			{
+				var testCaseFilter = this.searchTestCaseName;
+				testCaseFilter = (testCaseFilter && testCaseFilter.trim().length > 0) ? testCaseFilter.trim().toLowerCase() : null;
+
+				var testSuiteFilter = this.searchTestSuiteName;
+				testSuiteFilter = (testSuiteFilter && testSuiteFilter.trim().length > 0) ? testSuiteFilter.trim().toLowerCase() : null;
+
+				var statusFilter = this.statusToName[this.status];
+				statusFilter = (statusFilter != "ALL") ? statusFilter : null;
+
+				for(var i = 0; i < this.testSuiteResults.length; i++)
+				{
+					var testSuiteObj = this.testSuiteResults[i];
+					var testCaseResults = testSuiteObj.testCaseResults || [];
+
+					testSuiteObj.display = false;
+
+					if(testSuiteFilter && testSuiteObj.report.name.toLowerCase().indexOf(testSuiteFilter) < 0)
+					{
+						continue;
+					}
+
+					var filteredTcCount = 0;
+
+					for(var j = 0; j < testCaseResults.length; j++)
+					{
+						var testCaseObj = testCaseResults[j];
+						testCaseObj.display = false;
+
+						if(statusFilter && testCaseObj.mainExecutionDetails.statusStr != statusFilter)
+						{
+							continue;
+						}
+
+						if(testCaseFilter && testCaseObj.name.toLowerCase().indexOf(testCaseFilter) < 0)
+						{
+							continue;
+						}
+
+						testCaseObj.display = true;
+						filteredTcCount++;
+					}
+
+					if(filteredTcCount > 0)
+					{
+						testSuiteObj.display = true;
+					}
+				}
+			},
+			replaceAll: function(data, target, replacement)
+			{
+				return data.split(target).join(replacement);
+			},
+			replaceMessage: function(message)
+			{
+				if(!message)
+				{
+					return message;
+				}
+
+				return this.replaceAll(message, "/n", "<BR/>");
 			}
-			
-			var filteredTcCount = 0;
-			 
-			for(var j = 0 ; j < testCaseResults.length ; j++)
-			{
-				var testCaseObj = testCaseResults[j];
-				testCaseObj.display = false;
-
-				if(statusFilter && testCaseObj.mainExecutionDetails.statusStr != statusFilter)
-				{
-					continue;
-				}
-				
-				if(testCaseFilter && testCaseObj.name.toLowerCase().indexOf(testCaseFilter) < 0)
-				{
-					continue;
-				}
-				
-				testCaseObj.display = true;
-				filteredTcCount++;
-			 }
-			 
-			 if(filteredTcCount > 0)
-			 {
-				testSuiteObj.display = true;
-			 }
-		 }
-	};
-	
-	/**
-	 * Replace all.
-	 */
-	$scope.replaceAll = function(data, target, replacement){
-		
-		  return data.split(target).join(replacement);
-	};
-		
-	/**
-	 * Replace the message.
-	 */
-	$scope.replaceMessage = function(message){
-		
-		if(!message)
-		{
-			return message;
 		}
-		
-		var result = $scope.replaceAll(message, "/n", "<BR/>");
-		
-		return result;
-		
-	};
-	
+	}).mount("#app");
 });

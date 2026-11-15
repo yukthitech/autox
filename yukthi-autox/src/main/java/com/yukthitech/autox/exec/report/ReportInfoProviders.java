@@ -20,6 +20,7 @@ import java.util.Map;
 
 import com.yukthitech.autox.exec.Executor;
 import com.yukthitech.autox.exec.TestCaseExecutor;
+import com.yukthitech.autox.session.InteractiveReportEntry;
 import com.yukthitech.autox.test.Function;
 import com.yukthitech.autox.test.ITestCaseData;
 import com.yukthitech.autox.test.MetaInfo;
@@ -38,6 +39,9 @@ public class ReportInfoProviders
 		addProvider(TestSuite.class, new ReportInfoProvider<>(false, ts -> "ts", ts -> ts.getName(), ts -> ts.getDescription(), ts -> ts.getAuthor(), ts -> ts.getMetaInfo()));
 		addProvider(TestCase.class, new ReportInfoProvider<>(true, tc -> "tc", tc -> tc.getName(), tc -> tc.getDescription(), tc -> tc.getAuthor(), tc -> tc.getMetaInfo()));
 		addProvider(Function.class, new ReportInfoProvider<>(true, func -> "func", func -> func.getName(), func -> func.getDescription(), func -> null, func -> func.getMetaInfo()));
+		addProvider(InteractiveReportEntry.class, new ReportInfoProvider<>(true,
+				InteractiveReportEntry::getCode, InteractiveReportEntry::getName, InteractiveReportEntry::getDescription,
+				entry -> null, entry -> null));
 	}
 	
 	@SuppressWarnings({ "unchecked", "rawtypes" })
@@ -113,6 +117,15 @@ public class ReportInfoProviders
 			{
 				name += " [" + testCaseData.getName() + "]";
 			}
+		}
+		else if(executor.getExecutable() instanceof InteractiveReportEntry
+				&& InteractiveReportEntry.CODE_TESTCASE.equals(((InteractiveReportEntry) executor.getExecutable()).getCode())
+				&& executor.getParentExecutor() != null
+				&& executor.getParentExecutor().getExecutable() instanceof InteractiveReportEntry)
+		{
+			// Match index.html System Log links: tc_{suiteName}_{tcName}.js
+			InteractiveReportEntry parent = (InteractiveReportEntry) executor.getParentExecutor().getExecutable();
+			name = parent.getName() + "_" + name;
 		}
 		
 		return name;

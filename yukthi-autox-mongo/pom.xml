@@ -9,7 +9,6 @@
 		<relativePath>../yukthi-autox-parent</relativePath>
 	</parent>
 	<artifactId>yukthi-autox-mongo</artifactId>
-	<version>4.0.0-SNAPSHOT</version>
 	<packaging>jar</packaging>
 	<name>yukthi-autox-mongo</name>
 	<dependencies>

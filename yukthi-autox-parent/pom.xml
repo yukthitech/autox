@@ -54,10 +54,11 @@
 
 		<!-- External Yukthi libraries -->
 		<yukthi-utils.version>1.3.12-SNAPSHOT</yukthi-utils.version>
-		<yukthi-transform.version>1.0.4-SNAPSHOT</yukthi-transform.version>
-		<yukthi-xml-mapper.version>1.3.14-SNAPSHOT</yukthi-xml-mapper.version>
-		<yukthi-data.version>1.3.13-SNAPSHOT</yukthi-data.version>
+		<yukthi-transform.version>1.0.5-SNAPSHOT</yukthi-transform.version>
+		<yukthi-xml-mapper.version>1.3.17-SNAPSHOT</yukthi-xml-mapper.version>
+		<yukthi-data.version>1.3.14-SNAPSHOT</yukthi-data.version>
 		<yukthi-mongojs.version>2.1.0-SNAPSHOT</yukthi-mongojs.version>
+		<yukthi-free-marker.version>1.3.17-SNAPSHOT</yukthi-free-marker.version>
 
 		<!-- Third-party -->
 		<log4j.version>2.22.0</log4j.version>
@@ -85,6 +86,7 @@
 		<testng.version>6.9.10</testng.version>
 		<mockito-all.version>1.10.19</mockito-all.version>
 		<javax.annotation-api.version>1.3.2</javax.annotation-api.version>
+		<reflections.version>0.10.2</reflections.version>
 	</properties>
 
 	<dependencyManagement>
@@ -167,6 +169,11 @@
 				<groupId>com.yukthitech</groupId>
 				<artifactId>yukthi-transform</artifactId>
 				<version>${yukthi-transform.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.yukthitech</groupId>
+				<artifactId>yukthi-free-marker</artifactId>
+				<version>${yukthi-free-marker.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>com.yukthitech</groupId>
@@ -350,6 +357,13 @@
 				<groupId>javax.annotation</groupId>
 				<artifactId>javax.annotation-api</artifactId>
 				<version>${javax.annotation-api.version}</version>
+			</dependency>
+
+			<!-- Classpath scanning (previously transitive via yukthi-xml-mapper) -->
+			<dependency>
+				<groupId>org.reflections</groupId>
+				<artifactId>reflections</artifactId>
+				<version>${reflections.version}</version>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>

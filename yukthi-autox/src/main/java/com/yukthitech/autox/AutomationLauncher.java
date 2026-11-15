@@ -173,12 +173,17 @@ public class AutomationLauncher
 			}
 		}
 
-		File reportFolder = new File(basicArguments.getReportsFolder());
-
-		// force delete report folder, on error try for 5 times
-		if(reportFolder.exists())
+		File reportFolder = null;
+		
+		if(StringUtils.isNotBlank(basicArguments.getReportsFolder()))
 		{
-			AutomationUtils.deleteFolder(reportFolder);
+			reportFolder = new File(basicArguments.getReportsFolder());
+
+			// force delete report folder, on error try for 5 times
+			if(reportFolder.exists())
+			{
+				AutomationUtils.deleteFolder(reportFolder);
+			}
 		}
 		
 		// load the configuration
@@ -442,25 +447,36 @@ public class AutomationLauncher
 		{
 			session = loadTestFiles(args, eventManager);
 			AutomationContext context = session.getAutomationContext();
-			TestSuiteGroup testSuiteGroup = context.getTestSuiteGroup();
 			
-			int debugPort = context.getBasicArguments().getDebugPort();
-	
-			//execute test suites
-			if(debugPort > 0)
+			if(context.getReportFolder() == null)
 			{
-				((DebugFlowManager) context.getDebugFlowManager()).startDebugServer(debugPort);
-			}
-			
-			String funcToExecute = context.getBasicArguments().getFunction();
-			
-			if(StringUtils.isNotBlank(funcToExecute))
-			{
-				success = executeFunction(funcToExecute, context);
+				System.err.println("ERROR: Reports folder (-rf / --reports-folder) is required for CLI execution.");
+				eventManager.onAppError(AutomationEventType.AUTOMATION_ERR_INVALID_CMD_ARG,
+						"Reports folder (-rf / --reports-folder) is required for CLI execution.");
+				success = false;
 			}
 			else
 			{
-				success = executeTestSuiteGroup(testSuiteGroup, context);
+				TestSuiteGroup testSuiteGroup = context.getTestSuiteGroup();
+				
+				int debugPort = context.getBasicArguments().getDebugPort();
+		
+				//execute test suites
+				if(debugPort > 0)
+				{
+					((DebugFlowManager) context.getDebugFlowManager()).startDebugServer(debugPort);
+				}
+				
+				String funcToExecute = context.getBasicArguments().getFunction();
+				
+				if(StringUtils.isNotBlank(funcToExecute))
+				{
+					success = executeFunction(funcToExecute, context);
+				}
+				else
+				{
+					success = executeTestSuiteGroup(testSuiteGroup, context);
+				}
 			}
 		}catch(Exception ex)
 		{

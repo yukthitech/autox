@@ -52,8 +52,8 @@ public class TAutomation extends BaseTestCases
 			AutomationLauncher.main(new String[] {"./src/test/resources/app-configuration.xml", 
 					"-rf", "./output/success", 
 					"-prop", "./src/test/resources/app.properties", 
-					"-ts", "prefix-test-suite"
-					//"-tc", "alert_test"
+					//"-ts", "prefix-test-suite"
+					//"-tc", "mongoQueryWithObj"
 					//"-list", "com.yukthitech.autox.event.DemoModeAutomationListener"
 				});
 			

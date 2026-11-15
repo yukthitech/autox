@@ -229,11 +229,12 @@ public class TestCaseData implements ITestCaseData
 	 * Convenient method to set dynamic value for test data from xml.
 	 * @param value
 	 */
+	@SuppressWarnings("unchecked")
 	public void setDynamicValue(DynamicBean value)
 	{
 		if(this.onFetchEval)
 		{
-			this.value = new OnFetchEvalMap(value.toSimpleMap());
+			this.value = new OnFetchEvalMap((Map<String, Object>) value.toSimpleMap());
 		}
 		else
 		{

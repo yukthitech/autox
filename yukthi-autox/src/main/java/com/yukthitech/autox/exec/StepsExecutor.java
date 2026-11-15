@@ -31,6 +31,7 @@ import com.yukthitech.autox.exec.report.IExecutionLogger;
 import com.yukthitech.autox.test.DropToStackFrameException;
 import com.yukthitech.autox.test.IgnoreErrorException;
 import com.yukthitech.autox.test.lang.steps.LangException;
+import com.yukthitech.autox.test.lang.steps.ValuedException;
 import com.yukthitech.utils.CommonUtils;
 import com.yukthitech.utils.ObjectWrapper;
 import com.yukthitech.utils.event.EventListenerManager;
@@ -128,9 +129,13 @@ public class StepsExecutor implements IStepsExecutor
 			stepListeners.get().stepErrored(step, ex);
 			String stackTrace = executionStack.toStackTrace();
 			
-			if(ex instanceof AutoxValidationException)
+			if(ex instanceof ValuedException)
 			{
-				logger.error("Validation error occurred during step execution. Error: {}\n{}", ex.toString(), stackTrace);
+				logger.debug("Valued exception encountered with message: {}\nStack Trace:\n{}", ex.toString(), stackTrace);
+			}
+			else if(ex instanceof AutoxValidationException)
+			{
+				logger.error("Validation error occurred during step execution. Error: {}\nStack Trace:\n{}", ex.toString(), stackTrace);
 			}
 			else
 			{

@@ -57,6 +57,8 @@ import com.yukthitech.utils.exceptions.InvalidStateException;
  * live executor on one worker thread so the same plugin/browser session stays checked out until
  * {@link #close()} (debug-style). Host threads may call interactive APIs; work is marshaled onto
  * that worker. Use {@link IPluginSessionHandle#execute} for Playwright capture/ops.
+ * When {@code -rf} is set, {@link #close()} generates an HTML report for all
+ * {@link #runFunction} / {@link #executeSteps} invocations; omit {@code -rf} for Log4j-only logging.
  * </p>
  * <p>
  * <b>Single active session per classloader:</b> {@link AutomationContext} is a process-level
@@ -300,14 +302,21 @@ public class AutoxSession implements AutoCloseable
 				throw new InvalidArgumentException("No steps found to execute");
 			}
 			
+			InteractiveSessionExecutor liveExecutor = liveExecutor();
+			InteractiveReportEntry entry = liveExecutor.nextInvocationEntry("executeSteps", "Dynamic executeSteps");
+			InteractiveInvocationExecutor reportChild = liveExecutor.beginInvocation(entry);
+			
 			try
 			{
 				ctx.getStepsExecutor().execute(stepHolder.getSteps(), null, null);
+				liveExecutor.endInvocation(reportChild, true, null);
 			}catch(RuntimeException ex)
 			{
+				liveExecutor.endInvocation(reportChild, false, ex.getMessage());
 				throw ex;
 			}catch(Exception ex)
 			{
+				liveExecutor.endInvocation(reportChild, false, ex.getMessage());
 				throw new InvalidStateException("executeSteps failed: {}", ex.getMessage(), ex);
 			}
 			
@@ -352,14 +361,22 @@ public class AutoxSession implements AutoCloseable
 				}
 			}
 			
+			InteractiveSessionExecutor liveExecutor = liveExecutor();
+			InteractiveReportEntry reportEntry = liveExecutor.nextInvocationEntry(function.getName(),
+					function.getDescription() != null ? function.getDescription() : function.getName());
+			InteractiveInvocationExecutor reportChild = liveExecutor.beginInvocation(reportEntry);
+			
 			try
 			{
 				ctx.getStepsExecutor().execute(Arrays.asList(funcRef), null, null);
+				liveExecutor.endInvocation(reportChild, true, null);
 			}catch(RuntimeException ex)
 			{
+				liveExecutor.endInvocation(reportChild, false, ex.getMessage());
 				throw ex;
 			}catch(Exception ex)
 			{
+				liveExecutor.endInvocation(reportChild, false, ex.getMessage());
 				throw new InvalidStateException("Function '{}' failed: {}", name, ex.getMessage(), ex);
 			}
 			
@@ -367,6 +384,11 @@ public class AutoxSession implements AutoCloseable
 			ctx.removeAttribute(FUNCTION_RETURN_ATTR);
 			return result;
 		});
+	}
+	
+	private InteractiveSessionExecutor liveExecutor()
+	{
+		return ((InteractiveContextWrapper) contextWrapper).getLiveExecutor();
 	}
 	
 	/**
