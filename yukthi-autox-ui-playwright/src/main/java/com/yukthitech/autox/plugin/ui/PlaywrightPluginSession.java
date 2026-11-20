@@ -20,11 +20,18 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -40,6 +47,7 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.PlaywrightException;
+import com.microsoft.playwright.Request;
 import com.microsoft.playwright.TimeoutError;
 import com.microsoft.playwright.options.LoadState;
 import com.yukthitech.autox.config.ErrorDetails;
@@ -75,6 +83,17 @@ public class PlaywrightPluginSession extends AbstractPluginSession<PlaywrightPlu
 	 * Handle of the main window.
 	 */
 	public static final String MAIN_WINDOW_HANDLE = "main";
+
+	/**
+	 * Resource types treated as API traffic when waiting for smart network idle.
+	 */
+	private static final Set<String> API_RESOURCE_TYPES = Set.of("xhr", "fetch");
+
+	/**
+	 * Quiet period with no tracked API traffic before considering the network idle
+	 * (aligned with Playwright {@link LoadState#NETWORKIDLE}).
+	 */
+	private static final long NETWORK_IDLE_QUIET_MILLIS = 500;
 	
 	/**
 	 * Wrapper over playwright dialog which tracks the handling status.
@@ -579,6 +598,201 @@ public class PlaywrightPluginSession extends AbstractPluginSession<PlaywrightPlu
 	}
 
 	/**
+	 * Waits for meaningful (non-polling) API network activity on the active page's browser context
+	 * to become idle. Known polling API URL regex patterns in {@code ignoredPollingApiPatterns}
+	 * are excluded from the idle calculation.
+	 * <p>
+	 * Each pattern is a valid Java regex matched against the request URL without its query string
+	 * (via {@link java.util.regex.Matcher#find()}). The pattern set is treated as immutable and is never modified.
+	 * <p>
+	 * After {@code recordTimeoutMillis}, any new API calls that start thereafter (and do not match
+	 * the ignore patterns) are treated as newly identified polling APIs: they are not tracked for
+	 * idle and are returned to the caller. In-flight APIs from before the record cutoff continue
+	 * to count toward idle until they finish.
+	 *
+	 * @param timeoutMillis max time to wait for smart network idle
+	 * @param recordTimeoutMillis time after which newly started API traffic is collected as new
+	 *        polling APIs; must be less than {@code timeoutMillis}
+	 * @param ignoredPollingApiPatterns immutable set of polling API URL regex patterns to ignore;
+	 *        may be {@code null} or empty
+	 * @return newly identified polling API URLs that started after {@code recordTimeoutMillis}
+	 *         (empty when none were found)
+	 */
+	public Set<String> waitForSmartNetworkIdle(long timeoutMillis, long recordTimeoutMillis,
+			Set<String> ignoredPollingApiPatterns)
+	{
+		if(timeoutMillis <= 0)
+		{
+			throw new InvalidArgumentException("timeoutMillis must be greater than zero: {}", timeoutMillis);
+		}
+
+		if(recordTimeoutMillis < 0)
+		{
+			throw new InvalidArgumentException("recordTimeoutMillis must be zero or greater: {}", recordTimeoutMillis);
+		}
+
+		if(recordTimeoutMillis >= timeoutMillis)
+		{
+			throw new InvalidArgumentException(
+					"recordTimeoutMillis ({}) must be less than timeoutMillis ({})",
+					recordTimeoutMillis, timeoutMillis);
+		}
+
+		Page page = getPage();
+		BrowserContext browserContext = page.context();
+
+		List<Pattern> ignoredPatterns = compilePollingApiPatterns(ignoredPollingApiPatterns);
+
+		Set<String> newPollingApis = ConcurrentHashMap.newKeySet();
+		Map<Request, String> trackedRequests = new ConcurrentHashMap<>();
+		AtomicInteger activeCount = new AtomicInteger();
+		AtomicBoolean recordingNewPolling = new AtomicBoolean(false);
+
+		Consumer<Request> requestListener = request ->
+		{
+			if(!API_RESOURCE_TYPES.contains(request.resourceType()))
+			{
+				return;
+			}
+
+			String apiKey = apiUrlWithoutQuery(request.url());
+
+			if(matchesIgnoredPollingApi(apiKey, ignoredPatterns))
+			{
+				return;
+			}
+
+			if(recordingNewPolling.get())
+			{
+				newPollingApis.add(apiKey);
+				return;
+			}
+
+			trackedRequests.put(request, apiKey);
+			activeCount.incrementAndGet();
+		};
+
+		Consumer<Request> requestDoneListener = request ->
+		{
+			if(trackedRequests.remove(request) != null)
+			{
+				activeCount.updateAndGet(current -> current > 0 ? current - 1 : 0);
+			}
+		};
+
+		browserContext.onRequest(requestListener);
+		browserContext.onRequestFinished(requestDoneListener);
+		browserContext.onRequestFailed(requestDoneListener);
+
+		try
+		{
+			long startTime = System.currentTimeMillis();
+			long endTime = startTime + timeoutMillis;
+			long recordAt = startTime + recordTimeoutMillis;
+			long idleSince = -1;
+
+			// Brief buffer so in-flight / just-triggered API traffic can register
+			page.waitForTimeout(NETWORK_IDLE_QUIET_MILLIS);
+
+			while(System.currentTimeMillis() < endTime)
+			{
+				long now = System.currentTimeMillis();
+
+				if(now >= recordAt)
+				{
+					recordingNewPolling.set(true);
+				}
+
+				if(activeCount.get() == 0)
+				{
+					if(idleSince < 0)
+					{
+						idleSince = now;
+					}
+
+					if((now - idleSince) >= NETWORK_IDLE_QUIET_MILLIS)
+					{
+						return new LinkedHashSet<>(newPollingApis);
+					}
+				}
+				else
+				{
+					idleSince = -1;
+				}
+
+				page.waitForTimeout(100);
+			}
+
+			logger.debug("Timed out waiting for smart network idle after {} ms. New polling APIs: {}",
+					timeoutMillis, newPollingApis);
+			return new LinkedHashSet<>(newPollingApis);
+		}
+		finally
+		{
+			try
+			{
+				browserContext.offRequest(requestListener);
+				browserContext.offRequestFinished(requestDoneListener);
+				browserContext.offRequestFailed(requestDoneListener);
+			}catch(Exception ex)
+			{
+				logger.debug("Ignoring error while unregistering smart network idle listeners. Error: {}",
+						String.valueOf(ex));
+			}
+		}
+	}
+
+	/**
+	 * Compiles polling API patterns as Java regexes (no custom syntax rewriting).
+	 */
+	private static List<Pattern> compilePollingApiPatterns(Set<String> patterns)
+	{
+		if(patterns == null || patterns.isEmpty())
+		{
+			return List.of();
+		}
+
+		List<Pattern> compiled = new ArrayList<>();
+
+		for(String pattern : patterns)
+		{
+			if(StringUtils.isBlank(pattern))
+			{
+				continue;
+			}
+
+			compiled.add(Pattern.compile(pattern));
+		}
+
+		return List.copyOf(compiled);
+	}
+
+	/**
+	 * Returns {@code true} when {@code url} matches any compiled ignored polling pattern.
+	 */
+	private static boolean matchesIgnoredPollingApi(String url, List<Pattern> ignoredPatterns)
+	{
+		for(Pattern pattern : ignoredPatterns)
+		{
+			if(pattern.matcher(url).find())
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Strips the query string so polling calls with rotating params collapse to one API key.
+	 */
+	private static String apiUrlWithoutQuery(String url)
+	{
+		int queryIdx = url.indexOf('?');
+		return queryIdx >= 0 ? url.substring(0, queryIdx) : url;
+	}
+
+	/**
 	 * Starts Playwright tracing on the default driver's browser context.
 	 * Call {@link TraceCapture#stop()} when finished to write the trace zip.
 	 */
@@ -1003,6 +1217,27 @@ public class PlaywrightPluginSession extends AbstractPluginSession<PlaywrightPlu
 	public String captureHtmlSnapshot(String name)
 	{
 		return UiCaptureUtils.captureHtmlSnapshot(getPage(name));
+	}
+	
+	/**
+	 * Extracts a compact HTML skeleton of the active page of the default driver
+	 * (main frame, including nested iframes and shadow DOM) for LLM DOM analysis.
+	 * @return unified HTML skeleton
+	 */
+	public String extractHtmlSkeleton()
+	{
+		return extractHtmlSkeleton(null);
+	}
+	
+	/**
+	 * Extracts a compact HTML skeleton of the active page of the driver
+	 * (main frame, including nested iframes and shadow DOM) for LLM DOM analysis.
+	 * @param name driver name; if null, default driver is used
+	 * @return unified HTML skeleton
+	 */
+	public String extractHtmlSkeleton(String name)
+	{
+		return UiCaptureUtils.extractHtmlSkeleton(getPage(name).mainFrame());
 	}
 	
 	/**

@@ -53,12 +53,12 @@
 		<autox.version>4.0.0-SNAPSHOT</autox.version>
 
 		<!-- External Yukthi libraries -->
-		<yukthi-utils.version>1.3.12-SNAPSHOT</yukthi-utils.version>
-		<yukthi-transform.version>1.0.5-SNAPSHOT</yukthi-transform.version>
-		<yukthi-xml-mapper.version>1.3.17-SNAPSHOT</yukthi-xml-mapper.version>
+		<yukthi-utils.version>1.3.13-SNAPSHOT</yukthi-utils.version>
+		<yukthi-transform.version>1.0.6-SNAPSHOT</yukthi-transform.version>
+		<yukthi-xml-mapper.version>1.3.18-SNAPSHOT</yukthi-xml-mapper.version>
 		<yukthi-data.version>1.3.14-SNAPSHOT</yukthi-data.version>
 		<yukthi-mongojs.version>2.1.0-SNAPSHOT</yukthi-mongojs.version>
-		<yukthi-free-marker.version>1.3.17-SNAPSHOT</yukthi-free-marker.version>
+		<yukthi-free-marker.version>1.3.18-SNAPSHOT</yukthi-free-marker.version>
 
 		<!-- Third-party -->
 		<log4j.version>2.22.0</log4j.version>

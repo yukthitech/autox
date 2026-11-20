@@ -1,10 +1,12 @@
 <list>
-	<file path="index.html" exclude="function"/>
-	<file path="func-index.html" exclude="automation" dest="index.html"/>
+	<file path="index.html" exclude="function,interactive"/>
+	<file path="func-index.html" exclude="automation,interactive" dest="index.html"/>
+	<file path="interactive-index.html" exclude="automation,function" dest="index.html"/>
 
 	<file path="log.html"/>
 	<file path="css/common.css"/>
 	<file path="js/index.js"/>
+	<file path="js/interactive-index.js"/>
 	<file path="js/log.js"/>
 	<file path="js/monitor-log.js"/>
 </list>

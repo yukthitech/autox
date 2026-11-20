@@ -15,19 +15,55 @@
  */
 package com.yukthitech.autox.plugin.ui.common;
 
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+
+import org.apache.commons.io.IOUtils;
+import org.jcodec.common.logging.Logger;
+
 import com.google.gson.JsonObject;
 import com.microsoft.playwright.CDPSession;
+import com.microsoft.playwright.ElementHandle;
+import com.microsoft.playwright.Frame;
 import com.microsoft.playwright.Page;
 import com.yukthitech.utils.exceptions.InvalidStateException;
 
 /**
- * Shared Playwright page capture helpers (PNG screenshot and MHTML snapshot).
+ * Shared Playwright page capture helpers (PNG screenshot, MHTML snapshot, HTML skeleton).
  * Does not write report log files.
  *
  * @author akranthikiran
  */
 public final class UiCaptureUtils
 {
+	private static final String HTML_SKELETON_SERIALIZER_RESOURCE = "/js/html-skeleton-serializer.js";
+	
+	private static final String FRAME_KEY_SCRIPT = "el => el.id || el.name || el.getAttribute('src')";
+	
+	private static final String HTML_SKELETON_SERIALIZER_SCRIPT;
+	
+	static
+	{
+		try(InputStream is = UiCaptureUtils.class.getResourceAsStream(HTML_SKELETON_SERIALIZER_RESOURCE))
+		{
+			if(is == null)
+			{
+				throw new InvalidStateException("Missing classpath resource: {}", HTML_SKELETON_SERIALIZER_RESOURCE);
+			}
+			
+			HTML_SKELETON_SERIALIZER_SCRIPT = IOUtils.toString(is, StandardCharsets.UTF_8);
+		}catch(InvalidStateException ex)
+		{
+			throw ex;
+		}catch(Exception ex)
+		{
+			throw new InvalidStateException("Failed to load HTML skeleton serializer script from {}",
+					HTML_SKELETON_SERIALIZER_RESOURCE, ex);
+		}
+	}
+	
 	private UiCaptureUtils()
 	{
 	}
@@ -76,6 +112,58 @@ public final class UiCaptureUtils
 					// ignore detach failures
 				}
 			}
+		}
+	}
+	
+	/**
+	 * Extracts a compact HTML skeleton of the given frame (including nested iframes and shadow DOM)
+	 * suitable for LLM DOM / locator analysis.
+	 *
+	 * @param frame frame to serialize (typically the page main frame)
+	 * @return unified nested HTML skeleton string
+	 */
+	public static String extractHtmlSkeleton(Frame frame)
+	{
+		Map<String, String> childFrameMap = new HashMap<>();
+		
+		for(Frame child : frame.childFrames())
+		{
+			String childSkeleton = extractHtmlSkeleton(child);
+			
+			try
+			{
+				ElementHandle frameElement = child.frameElement();
+				
+				try
+				{
+					Object frameKeyObj = frameElement.evaluate(FRAME_KEY_SCRIPT);
+					String frameKey = frameKeyObj != null ? frameKeyObj.toString() : null;
+					
+					if(frameKey != null && !frameKey.isEmpty())
+					{
+						childFrameMap.put(frameKey, childSkeleton);
+					}
+					else
+					{
+						Logger.warn("Frame key is null or empty for child frame: {}", child.url());
+					}
+				}finally
+				{
+					frameElement.dispose();
+				}
+			}catch(Exception ex)
+			{
+				// Guard against detached frames or cross-origin timing issues
+			}
+		}
+		
+		try
+		{
+			Object result = frame.evaluate(HTML_SKELETON_SERIALIZER_SCRIPT, childFrameMap);
+			return result != null ? result.toString() : "";
+		}catch(Exception ex)
+		{
+			return "<!-- Frame evaluation failed -->";
 		}
 	}
 }

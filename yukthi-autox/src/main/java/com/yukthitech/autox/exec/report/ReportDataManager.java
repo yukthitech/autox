@@ -43,6 +43,7 @@ import com.yukthitech.autox.exec.IReportDataManager;
 import com.yukthitech.autox.exec.TestCaseExecutor;
 import com.yukthitech.autox.exec.report.FinalReport.FunctionResult;
 import com.yukthitech.autox.logmon.LogMonitorContext;
+import com.yukthitech.autox.session.InteractiveReportEntry;
 import com.yukthitech.autox.test.ExecutionSuite;
 import com.yukthitech.autox.test.Function;
 import com.yukthitech.autox.test.TestStatus;
@@ -142,6 +143,8 @@ public class ReportDataManager implements IReportDataManager
 	
 	private ExecutorDetails rootExecutorDetails;
 	
+	private Executor rootExecutor;
+	
 	private ReportGenerator reportGenerator = new ReportGenerator();
 	
 	public ReportDataManager()
@@ -152,6 +155,7 @@ public class ReportDataManager implements IReportDataManager
 	{
 		executorDetailsMap.clear();
 		rootExecutorDetails = null;
+		rootExecutor = null;
 	}
 	
 	private ExecutorDetails getExecutorDetails(Executor executor)
@@ -166,6 +170,7 @@ public class ReportDataManager implements IReportDataManager
 			if(rootExecutorDetails == null)
 			{
 				rootExecutorDetails = details;
+				rootExecutor = executor;
 			}
 			
 			if(executor.getParentExecutor() != null)
@@ -370,6 +375,11 @@ public class ReportDataManager implements IReportDataManager
 			finalReport = new FinalReport(
 					AutomationContext.getInstance().getAppConfiguration().getReportName(), 
 					rootExecutorDetails.statusReport);
+			
+			if(rootExecutor != null && rootExecutor.getExecutable() instanceof InteractiveReportEntry)
+			{
+				finalReport.setExecutionType(FinalReport.EXECUTION_TYPE_INTERACTIVE);
+			}
 		}
 		
 		reportGenerator.generateReports(finalReport);

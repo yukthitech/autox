@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta charset="utf-8">
+	    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+	    <meta name="viewport" content="width=device-width, initial-scale=1">
+	    
+		<title>Interactive Run Results</title>
+		
+		<link href="https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/dist/css/bootstrap.min.css" rel="stylesheet">
+		<link href="css/common.css" rel="stylesheet">
+	    
+		<script src="https://cdn.jsdelivr.net/npm/vue@3.5.45/dist/vue.global.prod.js"></script>
+		<script type="text/javascript" src="test-results.js"></script>
+		<script src="js/interactive-index.js"></script>
+
+		<style>
+			table
+			{
+				width: 100%; 
+				height: 100%;
+			}
+			
+			td
+			{
+				text-align: center;
+			}
+			
+			.errorVal
+			{
+				font-weight: bold;
+				color: red;
+			}
+			
+			.defaultVal
+			{
+				font-weight: bold;
+				color: black;
+			}
+
+			.timeDisplay
+			{
+				font-weight: bold;
+				color: black;
+
+				font-size: 0.8em;
+				white-space: nowrap;
+			}
+			
+			.dataProviderDiv
+			{
+				display: inline-block;
+				background: #484848;
+				color: white;
+				font-size: 0.9em;
+				width: 100%;
+				padding: 5px;
+				text-align: left;
+				border-radius: 5px;
+			}
+			
+			.dataProviderDiv a
+			{
+				color: white;
+				font-size: 0.85em;
+			}
+		</style>
+	</head>
+	
+	<body>
+		<div id="app">
+		
+		<div style="margin: 0; padding: 0; position: fixed; top: 0; width: 100%; height: 4em; background-color: rgb(2,5,14);
+				border-bottom: 2px solid grey;">
+			<table style="width: 100%;">
+				<tr>
+					<td style="text-align: left; vertical-align: top; width: 1em; padding-left: 1em;">
+						<span style="font-size: 2em; color: white; font-weight: bold;">Auto</span><span style="font-size: 2.5em; color: red; font-weight: bold;">X</span>
+					</td>
+					
+					<td style="text-align: center; color: white; font-size: 1.6em; font-weight: bold;">
+						{{testResults.reportName}} <sub style="font-size: 0.6em;">({{testResults.executionDateStr}})</sub>
+					</td>
+					
+					<td style="text-align: right; width: 1em; white-space: nowrap; padding-right: 2em; color: white; font-size: 1.1em;">
+						Interactive Run
+					</td>
+				</tr>
+			</table>
+		</div>
+		
+		<div class="resultBox" style="margin-top: 5em; border: 2px solid black;">
+		
+			<table style="margin-bottom: 0px;">
+				<tr>
+					<td>
+						<table class="table table-hover table-striped table-bordered"  style="margin-bottom: 0px;">
+							<tr>
+								<td colspan="5" style="background-color: #8585ad; font-weight: bold; font-size: 1.1em; color: white;">
+									Interactive Run
+								</td>
+							</tr>
+							<tr>
+								<th>Total Invocations</th>
+								<th>Success Count</th>
+								<th>Failure Count</th>
+								<th>Error Count</th>
+								<th>Skip Count</th>
+							</tr>
+							<tr>
+								<td class="defaultVal">{{testResults.testCaseCount}}</td>
+								<td class="successVal">{{testResults.testCaseSuccessCount}}</td>
+								<td :class="testResults.testCaseFailureCount == 0? 'defaultVal' : 'errorVal'">{{testResults.testCaseFailureCount}}</td>
+								<td :class="testResults.testCaseErroredCount == 0? 'defaultVal' : 'errorVal'">{{testResults.testCaseErroredCount}}</td>
+								<td :class="testResults.testCaseSkippedCount == 0? 'defaultVal' : 'errorVal'">{{testResults.testCaseSkippedCount}}</td>
+							</tr>
+						</table>
+					</td>
+				</tr>
+			</table>
+			<table style="width: 100%;">
+				<tr>
+					<td style="text-align: left; background-color: #8585ad; font-weight: bold; font-size: 0.9em; padding: 0.4em; 
+						width: 2px; white-space: nowrap; color: white;">
+						<div style="display: inline; margin: 2px; padding: 2px 5px; background-color: white; color: black;">
+							Total Time Taken: {{testResults.mainExecutionDetails.timeTaken}}
+						</div>
+					</td>
+					<td style="text-align: left; background-color: #8585ad; font-weight: bold; font-size: 0.9em; padding: 0.4em;">
+						<a href="./log.html?_global-setup" 
+							v-show="testResults.setupExecutionDetails"
+							:style="{ color: 'white', padding: '3px', backgroundColor: (testResults.setupExecutionDetails && testResults.setupExecutionDetails.statusStr == 'SUCCESSFUL') ? 'inherit' : 'red' }">Common Setup Log</a>
+					</td>
+					<td style="text-align: right; background-color: #8585ad; font-weight: bold; font-size: 0.9em; padding: 0.4em;">
+						<a href="./log.html?_global-cleanup"
+							v-show="testResults.cleanupExecutionDetails" 
+							:style="{ color: 'white', padding: '3px', backgroundColor: (testResults.cleanupExecutionDetails && testResults.cleanupExecutionDetails.statusStr == 'SUCCESSFUL') ? 'inherit' : 'red' }">Common Cleanup Log</a>
+					</td>
+				</tr>
+			</table>
+		</div>
+		
+		<hr/>
+		
+		<div class="resultBox" style="border: 2px solid black;">
+			<table class="table table-hover table-striped table-bordered" style="width: 100%; margin-bottom: 0px;">
+				<tr>
+					<td colspan="5" style="background-color: #8585ad; font-weight: bold; color: white; font-size: 1.2em;">
+						Invocations
+					</td>
+				</tr>
+				<tr>
+					<th>Invocation</th>
+					<th>Status</th>
+					<th style="white-space: nowrap;">Time Taken</th>
+					<th>Message</th>
+					<th>Log</th>
+				</tr>
+				<tbody v-for="inv in invocations" :key="inv.suiteName + '_' + inv.name">
+				<tr v-if="inv.type == 'DATA_PROVIDER'">
+					<td style="font-weight: bold; padding: 3px;" colspan="5">
+						<div class="dataProviderDiv">
+							<table style="width: 100%;">
+								<tr>
+									<td style="text-align: left;">
+										{{inv.name}}
+									</td>
+									<td style="text-align: right;">
+										<a :href="'./log.html?tc_' + inv.suiteName + '_' + inv.name" 
+											:style="{ display: 'block', color: (inv.mainExecutionDetails && inv.mainExecutionDetails.statusStr != 'SUCCESSFUL') ? 'red' : null }">
+												Data Provider Log
+										</a>
+									</td>
+								</tr>
+							</table>
+						</div>
+					</td>
+				</tr>
+				<tr v-else>
+					<td style="color: #3973ac; font-weight: bold; width: 20%;">
+						{{inv.name}}
+					</td>
+					<td :class="inv.mainExecutionDetails.statusStr != 'SUCCESSFUL' ? 'errorVal' : 'successVal'" style="width: 15%;">
+						{{inv.mainExecutionDetails.statusStr}}
+					</td>
+					<td style="width: 5%; text-align: left; padding-left: 1em; white-space: nowrap;" class="timeDisplay"> 
+						{{inv.mainExecutionDetails.timeTaken}}
+					</td>
+					<td style="width: 50%; text-align: left; padding-left: 1em; word-break: break-word;">
+						{{inv.mainExecutionDetails.statusMessage}}
+					</td>
+					<td style="width: 10%; text-align: left; padding-left: 1em;">
+						<a :href="'./log.html?tc_' + inv.suiteName + '_' + inv.name" style="display: block;">System Log</a>
+						<a v-for="(val, key) in (inv.monitorLogs || {})" :key="key" :href="'logs/' + val" style="color: brown; display: block;">
+							{{key}}
+						</a>
+					</td>
+				</tr>
+				</tbody>
+			</table>
+			<table style="width: 100%; margin-bottom: 0px;">
+				<tr>
+					<th style="text-align: right; font-weight: bold; font-size: 0.9em; padding: 0.4em; color: white;">
+						Total: <span style="margin-right: 2em;">{{testResults.testCaseCount}}</span>
+						Success: <span style="margin-right: 2em;">{{testResults.testCaseSuccessCount}}</span>
+						Failure: <span style="margin-right: 2em;">{{testResults.testCaseFailureCount}}</span>
+						Error: <span style="margin-right: 2em;">{{testResults.testCaseErroredCount}}</span>
+						Skip: <span style="margin-right: 2em;">{{testResults.testCaseSkippedCount}}</span>
+					</th>
+				</tr>
+			</table>
+		</div>
+		
+		</div>
+	</body>
+</html>

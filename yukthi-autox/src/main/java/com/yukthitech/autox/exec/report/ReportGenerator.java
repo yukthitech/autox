@@ -83,10 +83,17 @@ public class ReportGenerator
 		}
 		*/
 		
-		boolean functionReport = (finalReport.getFunctionResult() != null);
+		String executionType = finalReport.getExecutionType();
+		
+		if(executionType == null || executionType.isBlank())
+		{
+			executionType = finalReport.getFunctionResult() != null
+					? FinalReport.EXECUTION_TYPE_FUNCTION
+					: FinalReport.EXECUTION_TYPE_AUTOMATION;
+		}
 		
 		// copy the resource files into output folder
-		ResourceFilter filter = new ResourceFilter().setExecutionType(functionReport ? "function" : "automation");
+		ResourceFilter filter = new ResourceFilter().setExecutionType(executionType);
 		ResourceManager.getInstance().copyReportResources(reportFolder, filter);
 
 		// create final report files

@@ -30,6 +30,12 @@ import com.yukthitech.autox.test.TestStatus;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class FinalReport
 {
+	public static final String EXECUTION_TYPE_AUTOMATION = "automation";
+	
+	public static final String EXECUTION_TYPE_FUNCTION = "function";
+	
+	public static final String EXECUTION_TYPE_INTERACTIVE = "interactive";
+	
 	@JsonIgnoreProperties(ignoreUnknown = true)
 	public static class TestSuiteResult
 	{
@@ -283,6 +289,12 @@ public class FinalReport
 	 */
 	private FunctionResult functionResult;
 	
+	/**
+	 * Report template selector: {@link #EXECUTION_TYPE_AUTOMATION}, {@link #EXECUTION_TYPE_FUNCTION},
+	 * or {@link #EXECUTION_TYPE_INTERACTIVE}.
+	 */
+	private String executionType = EXECUTION_TYPE_AUTOMATION;
+	
 	public FinalReport()
 	{}
 	
@@ -290,11 +302,13 @@ public class FinalReport
 	{
 		this.reportName = reportName;
 		this.functionResult = result;
+		this.executionType = EXECUTION_TYPE_FUNCTION;
 	}
 	
 	public FinalReport(String reportName, ExecutionStatusReport testSuiteGroupReport)
 	{
 		this.reportName = reportName;
+		this.executionType = EXECUTION_TYPE_AUTOMATION;
 		this.setupExecutionDetails = testSuiteGroupReport.getSetupExecutionDetails();
 		this.mainExecutionDetails = testSuiteGroupReport.getMainExecutionDetails();
 		this.cleanupExecutionDetails = testSuiteGroupReport.getCleanupExecutionDetails();
@@ -517,5 +531,15 @@ public class FinalReport
 	public void setFunctionResult(FunctionResult functionResult)
 	{
 		this.functionResult = functionResult;
+	}
+
+	public String getExecutionType()
+	{
+		return executionType;
+	}
+
+	public void setExecutionType(String executionType)
+	{
+		this.executionType = executionType;
 	}
 }

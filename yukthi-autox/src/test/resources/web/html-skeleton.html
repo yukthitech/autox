@@ -1,0 +1,39 @@
+<html>
+	<head>
+		<title>HTML Skeleton Page</title>
+		<style>
+			body { font-family: sans-serif; }
+			.ignored { display: none; }
+		</style>
+		<script type="text/javascript">
+			window.__skeletonMarker = "should-not-appear-in-skeleton";
+		</script>
+		<meta name="description" content="ignored"/>
+		<link rel="stylesheet" href="missing.css"/>
+	</head>
+	<body>
+		<main id="mainContent" class="page-main" role="main" aria-label="Main content">
+			<h1 id="pageTitle">Skeleton Demo</h1>
+			<p id="shortHelp">Short help text</p>
+			<p id="longHelp">This paragraph is intentionally longer than fifty characters so the serializer drops the text node while keeping the element itself.</p>
+			
+			<form id="loginForm" name="loginForm">
+				<label for="username">Username</label>
+				<input id="username" name="username" type="text" placeholder="User name" data-testid="username-field"/>
+				<button id="loginBtn" type="button" class="primary-btn">Login</button>
+			</form>
+			
+			<div id="shadowHost"></div>
+			
+			<iframe id="childFrame" name="childFrame" src="/html-skeleton-frame.html" title="Child frame"></iframe>
+		</main>
+		
+		<script>
+			(function() {
+				var host = document.getElementById("shadowHost");
+				var root = host.attachShadow({ mode: "open" });
+				root.innerHTML = '<button id="shadowBtn" type="button" data-testid="shadow-button">Shadow Action</button>';
+			})();
+		</script>
+	</body>
+</html>

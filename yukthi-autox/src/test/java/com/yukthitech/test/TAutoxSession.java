@@ -16,12 +16,14 @@
 package com.yukthitech.test;
 
 import java.io.File;
+import java.nio.charset.Charset;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.testng.Assert;
 import org.testng.annotations.Test;
@@ -284,6 +286,48 @@ public class TAutoxSession extends BaseTestCases
 	}
 	
 	/**
+	 * Extracts a compact HTML skeleton via the interactive Playwright session against local HTML
+	 * (including iframe content and open shadow DOM).
+	 */
+	@Test
+	public void testExtractHtmlSkeleton() throws Exception
+	{
+		AutoxSession session = AutoxSession.startInteractive(ContentStream.fromFile(APP_CONFIG),
+				sessionArgs("./output/session-html-skeleton"));
+		
+		try
+		{
+			session.executeSteps(
+					"<s:ui-goto-page uri=\"/html-skeleton.html\"/>"
+					+ "<s:sleep time=\"2000\"/>");
+			
+			String skeleton = session.getPluginSession(PlaywrightPlugin.class)
+					.execute(PlaywrightPluginSession::extractHtmlSkeleton);
+			
+			Assert.assertTrue(StringUtils.isNotBlank(skeleton), "Expected non-blank HTML skeleton");
+			Assert.assertTrue(skeleton.contains("<body"), "Expected body root in skeleton: " + skeleton);
+			Assert.assertTrue(skeleton.contains("id=\"mainContent\""), "Expected main content id: " + skeleton);
+			Assert.assertTrue(skeleton.contains("data-testid=\"username-field\""), "Expected username test id: " + skeleton);
+			Assert.assertTrue(skeleton.contains("id=\"loginBtn\""), "Expected login button: " + skeleton);
+			Assert.assertTrue(skeleton.contains("Short help text"), "Expected short text node: " + skeleton);
+			Assert.assertFalse(skeleton.contains("intentionally longer than fifty characters"),
+					"Long text node should be omitted: " + skeleton);
+			Assert.assertFalse(skeleton.contains("should-not-appear-in-skeleton"),
+					"Script content should be omitted: " + skeleton);
+			Assert.assertFalse(skeleton.contains("<script"), "Script tags should be omitted: " + skeleton);
+			Assert.assertFalse(skeleton.contains("<style"), "Style tags should be omitted: " + skeleton);
+			Assert.assertTrue(skeleton.contains("id=\"childFrame\""), "Expected iframe element: " + skeleton);
+			Assert.assertTrue(skeleton.contains("id=\"frameInput\""), "Expected nested iframe content: " + skeleton);
+			Assert.assertTrue(skeleton.contains("data-testid=\"frame-input\""), "Expected iframe input test id: " + skeleton);
+			Assert.assertTrue(skeleton.contains("id=\"shadowBtn\"") || skeleton.contains("data-testid=\"shadow-button\""),
+					"Expected open shadow DOM content: " + skeleton);
+		}finally
+		{
+			session.close();
+		}
+	}
+	
+	/**
 	 * Interactive APIs from child threads: navigate, HTML snapshot via handle, UI click, runFunction.
 	 */
 	@Test
@@ -404,9 +448,23 @@ public class TAutoxSession extends BaseTestCases
 			session.executeSteps("<s:log message=\"report executeSteps\"/>");
 		}
 		
-		Assert.assertTrue(new File(reportFolder, "index.html").isFile(), "index.html missing");
+		File indexHtml = new File(reportFolder, "index.html");
+		Assert.assertTrue(indexHtml.isFile(), "index.html missing");
 		Assert.assertTrue(new File(reportFolder, "test-results.json").isFile(), "test-results.json missing");
 		Assert.assertTrue(new File(reportFolder, "logs").isDirectory(), "logs folder missing");
+		
+		String indexContent = FileUtils.readFileToString(indexHtml, Charset.defaultCharset());
+		Assert.assertTrue(indexContent.contains("Interactive Run"), "interactive report should use Interactive Run wording");
+		Assert.assertFalse(indexContent.contains("Test Suites"), "interactive report should not use Test Suites heading");
+		Assert.assertFalse(indexContent.contains("Test Cases"), "interactive report should not use Test Cases heading");
+		Assert.assertFalse(indexContent.contains("Test Suite Name"), "interactive report should not include suite filters");
+		Assert.assertTrue(indexContent.contains("js/interactive-index.js"), "interactive report should load interactive-index.js");
+		
+		String resultsJson = FileUtils.readFileToString(new File(reportFolder, "test-results.json"), Charset.defaultCharset());
+		Assert.assertTrue(resultsJson.contains("\"executionType\" : \"interactive\"")
+				|| resultsJson.contains("\"executionType\":\"interactive\""),
+				"test-results.json should mark executionType as interactive");
+		
 		// Names must stay URL-safe so index.html System Log links resolve (no spaces / '#')
 		Assert.assertTrue(new File(reportFolder, "logs/tc_interactive-run_reportFnA-1.js").isFile(),
 				"expected tc_interactive-run_reportFnA-1.js");
