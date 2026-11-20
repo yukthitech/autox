@@ -142,6 +142,89 @@ Playwright queues dialogs. Alerts may be accepted as they appear so the triggeri
 <s:ui-switch-window/>
 ```
 
+## Frames / iframes (step context)
+
+UI steps run in the session’s **current frame** (main frame by default). Switch before acting inside an iframe:
+
+```xml
+<s:ui-switch-frame locator="id: childFrame"/>
+<s:ui-click locator="id: frameSave"/>
+<s:ui-switch-frame default-content="true"/>
+```
+
+`locator` may be frame name, iframe `id`, or a UI locator of the `<iframe>` element. `index` selects among child frames of the current frame. `default-content="true"` returns to the page main frame.
+
+## HTML skeleton extraction (Java API)
+
+`PlaywrightPluginSession.extractHtmlSkeleton()` returns a **compact HTML string** of the active page’s **main frame**, including nested same-origin iframes and open shadow DOM. Intended for LLM / agent DOM analysis and locator suggestion — not a full page dump (use `captureHtmlSnapshot()` / `s:ui-log-html-snapshot` for MHTML).
+
+There is **no XML step**; call from Java (execution thread or interactive `IPluginSessionHandle.execute`).
+
+```java
+PlaywrightPluginSession ui = AutomationContext.getInstance()
+		.getExecutionContextManager()
+		.getPluginSession(PlaywrightPlugin.class);
+
+String skeleton = ui.extractHtmlSkeleton();
+// or: ui.extractHtmlSkeleton(driverName);
+```
+
+In-process host:
+
+```java
+String skeleton = session.getPluginSession(PlaywrightPlugin.class)
+		.execute(PlaywrightPluginSession::extractHtmlSkeleton);
+```
+
+### What is kept / dropped
+
+| Kept | Dropped / omitted |
+|------|-------------------|
+| Element tags under `document.body` | `script`, `style`, `noscript`, `svg`/`path`, `meta`, `link` |
+| Attrs: `id`, `name`, `class`, `type`, `placeholder`, `aria-label`, `role`, `data-testid` (value length &lt; 100) | Other attributes |
+| Trimmed text nodes with length 1–49 | Empty text; text length ≥ 50 |
+| Open shadow-root children (inlined as normal children of the host) | Closed shadow trees |
+| Nested iframe skeletons (see below) | — |
+
+Failed frame evaluate yields `<!-- Frame evaluation failed -->` for that frame.
+
+### How iframes appear in the skeleton
+
+Extraction is **bottom-up**: each child frame is serialized first, then keyed into the parent by iframe **`id` || `name` || `src`**. In the parent skeleton, that HTML is injected as the **children** of the matching `<iframe>` element (not as a sibling).
+
+Same-origin / matched iframe (simplified):
+
+```html
+<body>
+  <main id="mainContent">
+    <iframe id="childFrame" name="childFrame">
+      <body>
+        <div id="framePanel" role="region" aria-label="Frame panel">
+          <input id="frameInput" name="frameName" type="text" placeholder="Enter name" data-testid="frame-input"/>
+          <button id="frameSave" type="button">Save Frame</button>
+        </div>
+      </body>
+    </iframe>
+  </main>
+</body>
+```
+
+Notes:
+
+- Nested `<body>...</body>` inside `<iframe>` is normal for this skeleton format (each frame’s `document.body` is serialized independently, then stitched in).
+- Nested iframes recurse the same way (outer → middle → inner content).
+- If the iframe cannot be matched (no id/name/src key, detached, or cross-origin / inaccessible):
+
+```html
+<iframe id="ads" src="https://other.example/">
+  <!-- Cross-origin or unmatched iframe content -->
+</iframe>
+```
+
+- `extractHtmlSkeleton` always starts at the **page main frame**; it does **not** depend on `ui-switch-frame` / `currentFrame`. Frame switching only affects subsequent UI steps, not this dump.
+
+See also [16-local-process-session.md](16-local-process-session.md).
+
 ## Screenshots, MHTML, video, and tracing
 
 ```xml
@@ -196,13 +279,73 @@ if(!idle)
 }
 ```
 
-Prefer this over a manual poll loop when you only need to wait for quiet network before the next assertion or action. For inspecting request/response traffic, use `startNetworkMonitor()` below.
+Prefer this over a manual poll loop when you only need to wait for quiet network before the next assertion or action. For pages with background polling APIs that never go fully idle, use `waitForSmartNetworkIdle(...)` below. For inspecting request/response traffic, use `startNetworkMonitor()` further below.
+
+In-process / host embedding: call only from an **execution thread** — see [16-local-process-session.md](16-local-process-session.md).
+
+## Smart wait for network idle (ignore polling APIs)
+
+When a page keeps background polling APIs alive, Playwright `NETWORKIDLE` never settles. Use `PlaywrightPluginSession.waitForSmartNetworkIdle(timeoutMillis, recordTimeoutMillis, ignoredPollingApiPatterns)` — not an XML step.
+
+It tracks only `xhr` / `fetch` on the active page’s browser context, ignores known polling URLs, waits until non-polling API traffic is quiet (~500 ms), and discovers unknown polling URLs that start after a record cutoff.
+
+### Parameters
+
+| Parameter | Role |
+|-----------|------|
+| `timeoutMillis` | Max time to wait for meaningful (non-polling) API idle; must be `> 0` |
+| `recordTimeoutMillis` | After this delay, newly started non-ignored APIs are treated as **new polling** candidates; must be `>= 0` and **`< timeoutMillis`** |
+| `ignoredPollingApiPatterns` | Immutable `Set<String>` of **Java regex** patterns for known polling APIs; may be `null` or empty. Matched with `Matcher.find()` against the request URL **without query string**. The set is never modified |
+
+### How to specify poll URLs to ignore
+
+Pass valid Java regex patterns (no custom `{var}` rewriting). Escape regex metacharacters in literal path segments when needed. Path variables are expressed with normal regex (e.g. `[^/]+`).
+
+```java
+Set<String> knownPolling = Set.of(
+		"/heartbeat",                          // substring match via find()
+		"/analytics",
+		"/api/users/[^/]+/poll",               // path variable = one segment
+		"https://telemetry\\.example\\.com/"   // host-specific; escape dots
+);
+```
+
+URLs that match any pattern are ignored for idle and are **not** returned as new polling APIs.
+
+### What is returned (new polling URLs)
+
+Return type: `Set<String>` — query-stripped URLs of APIs that **started after** `recordTimeoutMillis` and did **not** match `ignoredPollingApiPatterns`.
+
+| Timing | Behavior |
+|--------|----------|
+| Before `recordTimeoutMillis` | Non-ignored `xhr`/`fetch` count toward idle |
+| After `recordTimeoutMillis` | New non-ignored API **starts** are collected into the returned set and are **not** tracked for idle |
+| In-flight before the cutoff | Keep counting toward idle until they finish (not added to the return set) |
+
+Empty set means no unknown polling was observed after the record cutoff (or idle was reached with only known polling / meaningful traffic).
+
+```java
+PlaywrightPluginSession ui = AutomationContext.getInstance()
+		.getExecutionContextManager()
+		.getPluginSession(PlaywrightPlugin.class);
+
+// e.g. after a click that loads data while the app keeps polling
+Set<String> newPolling = ui.waitForSmartNetworkIdle(
+		15_000,   // timeoutMillis
+		3_000,    // recordTimeoutMillis — start collecting unknown pollers after 3s
+		Set.of("/heartbeat", "/api/notifications/[^/]+/poll"));
+
+// newPolling = URLs (no query) that started after 3s and were not in the ignore set
+// feed them into ignoredPollingApiPatterns on later waits if they are confirmed pollers
+```
+
+Prefer `waitForNetworkIdle(timeoutMillis)` when the page has no continuous polling. Prefer this smart wait when known pollers would otherwise block `NETWORKIDLE`.
 
 In-process / host embedding: call only from an **execution thread** — see [16-local-process-session.md](16-local-process-session.md).
 
 ## Network monitor (Java API)
 
-For lightweight **network-only** capture (APIs during a click/navigation), use `PlaywrightPluginSession.startNetworkMonitor()` — not an XML step. Prefer this over `s:ui-capture-tracing` when you only need request/response analysis, not a full Trace Viewer zip. For a simple idle wait after an action, prefer `waitForNetworkIdle(timeoutMillis)` above.
+For lightweight **network-only** capture (APIs during a click/navigation), use `PlaywrightPluginSession.startNetworkMonitor()` — not an XML step. Prefer this over `s:ui-capture-tracing` when you only need request/response analysis, not a full Trace Viewer zip. For a simple idle wait after an action, prefer `waitForNetworkIdle(timeoutMillis)` above; for idle with polling APIs, prefer `waitForSmartNetworkIdle(...)`.
 
 Listeners are registered on the **browser context** (all pages/tabs of that driver).
 

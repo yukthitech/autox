@@ -106,8 +106,10 @@ Test XML locators (`id:`, `xpath:`, `css:`, …) and shared step tags (`ui-click
 
 | API | Description |
 |-----|-------------|
+| `PlaywrightPluginSession.extractHtmlSkeleton()` | Compact HTML skeleton of the active page (nested iframes + open shadow DOM) for LLM DOM / locator analysis |
 | `PlaywrightPluginSession.startNetworkMonitor()` | BrowserContext network monitor (`NetworkMonitor`) for request/response / API call analysis |
 | `PlaywrightPluginSession.waitForNetworkIdle(timeoutMillis)` | Wait for active page network idle (`LoadState.NETWORKIDLE`); returns `true` / `false` (timeout). Use after clicks or other actions that load a page or content |
+| `PlaywrightPluginSession.waitForSmartNetworkIdle(timeoutMillis, recordTimeoutMillis, ignoredPollingApiPatterns)` | Wait for non-polling `xhr`/`fetch` idle; ignore known poll URLs (Java regex `Set`); returns `Set<String>` of new poll URLs that started after `recordTimeoutMillis` |
 | `PlaywrightPluginSession.startTracing()` | Playwright tracing handle (`TraceCapture`); `stop()` writes a temp zip for the consumer |
 
 Details and examples: [08-ui-automation.md](08-ui-automation.md).
@@ -149,5 +151,5 @@ Details and examples: [08-ui-automation.md](08-ui-automation.md).
 1. Depend on `yukthi-autox-all` **4.0.0-SNAPSHOT** (`type=pom`) unless you need a custom module set.
 2. Configure `<playwright-plugin>` for UI (not `<selenium-plugin>`, unless you opted into Selenium).
 3. Keep suite cleanup with `<s:ui-quit-session/>`.
-4. Use Playwright-only steps when you need MHTML or report-attached tracing; use `waitForNetworkIdle()` / `startNetworkMonitor()` / `startTracing()` for Java-owned network wait, capture, or temp-file tracing.
+4. Use Playwright-only steps when you need MHTML or report-attached tracing; use `waitForNetworkIdle()` / `waitForSmartNetworkIdle()` / `startNetworkMonitor()` / `startTracing()` for Java-owned network wait, capture, or temp-file tracing.
 5. Never combine both UI modules on the classpath.

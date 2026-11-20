@@ -177,17 +177,21 @@ session.executeSteps(
   + "<s:ui-log-html-snapshot name=\"page.mhtml\"/>");
 ```
 
-For **raw PNG bytes / MHTML string** from any host thread, use the interactive plugin-session handle:
+For **raw PNG bytes / MHTML / HTML skeleton** from any host thread, use the interactive plugin-session handle:
 
 ```java
 byte[] png = session.getPluginSession(PlaywrightPlugin.class)
 		.execute(ui -> ui.takeScreenshot());
 String mhtml = session.getPluginSession(PlaywrightPlugin.class)
 		.execute(ui -> ui.captureHtmlSnapshot());
+String skeleton = session.getPluginSession(PlaywrightPlugin.class)
+		.execute(PlaywrightPluginSession::extractHtmlSkeleton);
 
 String url = session.getPluginSession(PlaywrightPlugin.class)
 		.execute(ui -> ui.getPage().url());
 ```
+
+`extractHtmlSkeleton()` returns a compact DOM string (locator-relevant attrs, open shadow DOM, nested same-origin iframes inlined inside `<iframe>`). Prefer it for LLM locator analysis; use MHTML for a full page archive. Iframe output shape: [08-ui-automation.md](08-ui-automation.md#how-iframes-appear-in-the-skeleton).
 
 Do **not** call Playwright APIs on a raw session object from a foreign thread — keep work inside `IPluginSessionHandle.execute(...)`.
 
@@ -199,6 +203,7 @@ For report-only artifacts without Java, keep using `s:ui-log-screen-shot` / `s:u
 |--------|---------|
 | `takeScreenshot()` / `(driverName)` | PNG `byte[]` of the active page |
 | `captureHtmlSnapshot()` / `(driverName)` | MHTML `String` of the active page (CDP; best on Chromium) |
+| `extractHtmlSkeleton()` / `(driverName)` | Compact HTML skeleton of the active page main frame (iframes + open shadow DOM) for LLM DOM / locator analysis |
 | `getPage()` / `getPage(driverName)` | Live Playwright `Page` (active window) |
 | `getBrowserContext(driverName)` | Live `BrowserContext` (all pages/tabs for that driver) |
 | `getWindows(driverName)` | Handle → `Page` map |
@@ -209,6 +214,7 @@ For report-only artifacts without Java, keep using `s:ui-log-screen-shot` / `s:u
 | `findVisibleElements(locator, parentElement, driverName)` | All matches for an AutoX locator; returns `ElementMatches` (total count, visible count, visible `UiElement` list). Optional parent is a prefix expression. `driverName` null uses the default driver |
 | `startNetworkMonitor()` / `(driverName)` | `NetworkMonitor` — request/response / API calls; `close()` when done |
 | `waitForNetworkIdle(timeoutMillis)` | Wait until the active page's network is idle (`LoadState.NETWORKIDLE`); returns `true` on success, `false` on timeout. Call after clicks / navigations that load a page or content |
+| `waitForSmartNetworkIdle(timeoutMillis, recordTimeoutMillis, ignoredPollingApiPatterns)` | Wait for non-polling `xhr`/`fetch` idle. `ignoredPollingApiPatterns` = immutable `Set` of Java regexes for known poll URLs (`Matcher.find()` on URL without query). Returns `Set<String>` of new poll URLs (no query) that **started after** `recordTimeoutMillis`. `recordTimeoutMillis` must be `< timeoutMillis` |
 | `startTracing()` / `(driverName)` | `TraceCapture` — `stop()` writes a temp trace `.zip` |
 | `getDownloadFolder` / `cleanDownloadFolder` / `isDownloadsSupported` | Download directory helpers |
 | `resetDriver` / `closeDriver` / `close` | Reset or tear down browser state |
@@ -221,6 +227,12 @@ Network / tracing examples (keep Playwright work inside `execute`):
 boolean idle = session.getPluginSession(PlaywrightPlugin.class)
 		.execute(ui -> ui.waitForNetworkIdle(15_000));
 
+Set<String> newPolling = session.getPluginSession(PlaywrightPlugin.class)
+		.execute(ui -> ui.waitForSmartNetworkIdle(
+				15_000,
+				3_000,
+				Set.of("/heartbeat", "/api/users/[^/]+/poll")));
+
 session.getPluginSession(PlaywrightPlugin.class).execute(ui ->
 {
 	try(NetworkMonitor monitor = ui.startNetworkMonitor())
@@ -232,7 +244,7 @@ session.getPluginSession(PlaywrightPlugin.class).execute(ui ->
 });
 ```
 
-Details: [08-ui-automation.md](08-ui-automation.md) (steps), [network monitor](08-ui-automation.md#network-monitor-java-api), [trace capture](08-ui-automation.md#trace-capture-java-api).
+Details: [08-ui-automation.md](08-ui-automation.md) (steps), [wait for network idle](08-ui-automation.md#wait-for-network-idle-java-api), [smart wait](08-ui-automation.md#smart-wait-for-network-idle-ignore-polling-apis), [network monitor](08-ui-automation.md#network-monitor-java-api), [trace capture](08-ui-automation.md#trace-capture-java-api).
 
 ## Context attribute dump
 
