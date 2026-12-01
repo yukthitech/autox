@@ -59,11 +59,29 @@ import com.yukthitech.utils.exceptions.InvalidStateException;
  * that worker. Use {@link IPluginSessionHandle#execute} for Playwright capture/ops.
  * When {@code -rf} is set, {@link #close()} generates an HTML report for all
  * {@link #runFunction} / {@link #executeSteps} invocations; omit {@code -rf} for Log4j-only logging.
+ * The report folder is exclusively locked for the session lifetime (concurrent sessions need
+ * distinct {@code -rf} paths or the second start fails). Prefer a local filesystem for
+ * {@code -rf}; Java {@code FileLock} is advisory and can be unreliable on NFS/SMB.
  * </p>
  * <p>
- * <b>Single active session per classloader:</b> {@link AutomationContext} is a process-level
- * singleton ({@link AutomationContext#getInstance()}). Only one session should be open at a
- * time. Call {@link #close()} before starting another.
+ * <b>Thread-bound context:</b> {@link AutomationContext} is published via {@link ThreadLocal}
+ * ({@link AutomationContext#getInstance()}) on the execution / interactive-worker thread.
+ * Concurrent sessions on different threads are allowed. Parallel pool workers inherit the parent
+ * context via {@link AutomationContext#inheritContext}. Interactive hosts must use this session
+ * API (e.g. {@link #getAutomationContext()}); the caller thread is not bound to the context.
+ * Each session uses a UUID subfolder under the configured work-directory base (base contents are
+ * never cleared); that subfolder is deleted when the session closes.
+ * </p>
+ * <p>
+ * <b>Multi-session in one JVM:</b> callers must use distinct mock-server and debug-server ports
+ * (occupied ports throw). Report folders are exclusively locked (local disk; see above).
+ * Use distinct persistence backends or key namespaces when sessions share a DB.
+ * Prefix expressions (annotated), FreeMarker methods, and {@code AutomationRegistry} are
+ * app/classpath scoped — shared across sessions; avoid conflicting {@code init}/{@code reload}/
+ * {@code reset} of those while sessions run. Prefer {@code -el}/{@code --event-listeners} for
+ * per-session automation listeners ({@code -Dautox.eventListeners} remains process-wide; duplicate
+ * listener types are ignored). JVM {@code System} properties (including Selenium driver props) are
+ * process-wide — keep them identical across concurrent sessions or avoid conflict.
  * </p>
  * <pre>
  * try (AutoxSession session = AutoxSession.startInteractive(ContentStream.fromFile(appConfigFile), args))
@@ -132,8 +150,7 @@ public class AutoxSession implements AutoCloseable
 		if(AutomationContext.getInstance() != null)
 		{
 			throw new InvalidStateException(
-					"An AutomationContext is already active. Close the current AutoxSession before starting another "
-					+ "(one active session per classloader).");
+					"An AutomationContext is already active on this thread. Close the current AutoxSession before starting another.");
 		}
 		
 		if(appConfiguration == null)
@@ -153,6 +170,10 @@ public class AutoxSession implements AutoCloseable
 		
 		AutomationContext context = AutomationLauncher.loadAutomationContext(appConfiguration, extendedCommandLineArgs, automationEventManager);
 		context.setAutomationEventManager(automationEventManager);
+		if(context.getBasicArguments() != null)
+		{
+			automationEventManager.addListenersFromCli(context.getBasicArguments().getEventListeners());
+		}
 		context.setStepsExecutor(new StepsExecutor());
 		context.setDebugFlowManager(new DebugFlowManager());
 		context.setReportDataManager(new ReportDataManager());
@@ -287,7 +308,7 @@ public class AutoxSession implements AutoCloseable
 		
 		contextWrapper.execute(ctx ->
 		{
-			File dynamicSource = InteractiveXmlSupport.nextDynamicSourceFile();
+			File dynamicSource = InteractiveXmlSupport.nextDynamicSourceFile(ctx);
 			StepHolder stepHolder = InteractiveXmlSupport.parseSteps(ctx, stepXml);
 			stepHolder.updateLocations(dynamicSource, 1);
 			boolean reloadingDone = InteractiveXmlSupport.applyReloads(ctx, stepHolder, null);
@@ -400,6 +421,24 @@ public class AutoxSession implements AutoCloseable
 		if(closed)
 		{
 			return;
+		}
+		
+		try
+		{
+			AutomationContext ctx = getAutomationContext();
+			
+			if(!ctx.waitForChildContext(120_000L))
+			{
+				logger.warn(
+						"Timed out waiting for child threads to release AutomationContext (childActiveCount still non-zero)");
+			}
+		}catch(InterruptedException ex)
+		{
+			Thread.currentThread().interrupt();
+			logger.warn("Interrupted while waiting for child AutomationContext threads", ex);
+		}catch(Exception ex)
+		{
+			logger.warn("Error while waiting for child AutomationContext threads before close", ex);
 		}
 		
 		closed = true;

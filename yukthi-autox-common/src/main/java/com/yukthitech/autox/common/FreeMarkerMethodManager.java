@@ -36,6 +36,14 @@ import com.yukthitech.utils.fmarker.doc.FreeMarkerMethodDoc;
 
 import freemarker.template.TemplateException;
 
+/**
+ * Process / app scoped FreeMarker helpers and engine.
+ * <p>
+ * The engine and annotated methods are shared across all Autox sessions in the JVM
+ * (not per {@link com.yukthitech.autox.context.AutomationContext}). Avoid concurrent
+ * {@link #reload} with conflicting packages or classloaders while sessions are running.
+ * </p>
+ */
 public class FreeMarkerMethodManager
 {
 	private static Logger logger = LogManager.getLogger(FreeMarkerMethodManager.class);

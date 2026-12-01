@@ -85,7 +85,8 @@ public class TAutoxSession extends BaseTestCases
 			session.loadTestSuiteFiles();
 			
 			Assert.assertNotNull(session.getAutomationContext());
-			Assert.assertSame(session.getAutomationContext(), AutomationContext.getInstance());
+			// Interactive host is not ThreadLocal-bound; access context only via AutoxSession
+			Assert.assertNull(AutomationContext.getInstance());
 			Assert.assertNotNull(session.getAutomationContext().getGlobalFunction("sumWithoutReturn"));
 			Assert.assertTrue(session.isInteractive());
 		}
@@ -96,6 +97,7 @@ public class TAutoxSession extends BaseTestCases
 		{
 			session.loadTestSuiteFiles();
 			Assert.assertNull(session.runFunction("sumWithoutReturn", params));
+			Assert.assertNull(AutomationContext.getInstance());
 		}
 		
 		Assert.assertNull(AutomationContext.getInstance());

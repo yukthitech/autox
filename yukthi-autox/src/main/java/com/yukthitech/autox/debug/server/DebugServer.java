@@ -50,6 +50,11 @@ import com.yukthitech.utils.exceptions.InvalidStateException;
 /**
  * Socket transport for Prism remote debugging. Used via {@link com.yukthitech.autox.debug.SocketDebugEventSink}
  * owned by {@link DebugFlowManager}; not registered on AutomationContext.
+ * <p>
+ * The monitor port is process-wide. Concurrent Autox sessions in one JVM must use
+ * distinct ports; if the port is already occupied, start fails with
+ * {@link InvalidStateException}. Callers are responsible for uniqueness.
+ * </p>
  * @author akiran
  */
 public class DebugServer

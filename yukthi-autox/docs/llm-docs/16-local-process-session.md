@@ -14,18 +14,32 @@ Use AutoX as an in-process library (not only via `AutomationLauncher` CLI). A ho
 
 ## Core rules
 
-- **One active session per classloader.** `AutomationContext` is a process-level singleton. Close the current session before starting again; a second start throws if a context is already active.
-- Always **`close()`** the session (prefer try-with-resources). Closing resets plugins/browsers; it does **not** call `System.exit`.
-- **Interactive** (`startInteractive`): a dedicated worker keeps a **live executor**; plugin/browser sessions stay checked out until `close()` (not returned to the pool between calls). Host threads may call `runFunction` / `executeSteps` / `getPluginSession`; work is serialized onto that worker.
-- **Normal / CLI** (`start(..., eventManager)`): suite executors use the plugin **pool**. `runFunction`, `executeSteps`, and `getPluginSession` are **not** available (throw `InvalidStateException`).
+- **`AutomationContext` is thread-bound** (`ThreadLocal` via `AutomationContext.getInstance()`), not a process-wide singleton. Concurrent `AutoxSession`s are allowed on **different threads** (or dedicated interactive workers). A second `start` on a thread that already has a bound context throws; close (or use another thread) first.
+- Always **`close()`** the session (prefer try-with-resources). Closing resets plugins/browsers and clears the thread binding; it does **not** call `System.exit`.
+- **Interactive** (`startInteractive`): a dedicated worker keeps a **live executor**; plugin/browser sessions stay checked out until `close()` (not returned to the pool between calls). Host threads may call `runFunction` / `executeSteps` / `getPluginSession`; work is serialized onto that worker. The host thread itself is **not** bound to the context — use `session.getAutomationContext()` / session APIs.
+- **Normal / CLI** (`start(..., eventManager)`): suite executors use the plugin **pool**. Parallel pool workers inherit the parent context via `AutomationContext.inheritContext`. `runFunction`, `executeSteps`, and `getPluginSession` are **not** available (throw `InvalidStateException`).
 - Use `getPluginSession(...).execute(ui -> ...)` for Playwright APIs from any host thread (marshaled onto the interactive worker).
+
+## Multi-session in one JVM
+
+| Concern | Rule |
+|---------|------|
+| Context | One active context **per thread**; many sessions per process on separate threads/workers |
+| Work directory | Each session gets a UUID subfolder under the configured work-directory base (base is never wiped) |
+| Report folder (`-rf`) | Exclusively locked via `.autox-report.lock`; concurrent sessions need **distinct** paths. Prefer **local disk** — `FileLock` is advisory and unreliable on NFS/SMB |
+| Mock / debug ports | Must be **unique** per session; occupied port → start failure |
+| Persistence / DB | Same storage backend shares keys across sessions — use distinct backends or key namespaces |
+| App-scoped factories | Annotated prefix parsers, FreeMarker engine, and `AutomationRegistry` are process/classpath shared — avoid conflicting `init` / `reload` / `reset` while sessions run |
+| Event listeners | Prefer `-el` / `--event-listeners` (per session, applied after CLI parse). `-Dautox.eventListeners` still works but is JVM-wide. Same listener class from both sources is registered once |
+| System properties | JVM-wide (including Selenium driver props) — keep identical across concurrent sessions or avoid conflict |
 
 ## Reports (interactive)
 
-- Pass **`-rf` / `--reports-folder`** to enable HTML reporting. On `close()`, AutoX writes `index.html`, `test-results.json`, and step logs under that folder (folder is cleared at session start, same as CLI).
+- Pass **`-rf` / `--reports-folder`** to enable HTML reporting. On `close()`, AutoX writes `index.html`, `test-results.json`, and step logs under that folder (folder is locked then cleaned at session start, same as CLI).
 - Each `runFunction` / `executeSteps` becomes a section under one interactive-run suite in the report.
-- **Omit `-rf`** for Log4j-only logging (no report folder delete, no HTML generation). Useful for lightweight embed hosts.
+- **Omit `-rf`** for Log4j-only logging (no report folder lock/delete, no HTML generation). Useful for lightweight embed hosts.
 - CLI suite/`-fn` runs still **require** `-rf`.
+- Concurrent sessions: distinct `-rf` folders on a **local** filesystem.
 
 ## Starting an interactive session
 
@@ -413,14 +427,16 @@ Use `AutoxDebugSession` + sink: set breakpoints → `runFunction` → on pause d
 
 | Situation | Behavior |
 |-----------|----------|
-| Second session start without close | `InvalidStateException` (context already active) |
+| Second session start on a thread that already has a bound context | `InvalidStateException` (context already active on that thread) |
+| Same `-rf` folder already locked by another session | `InvalidStateException` (report folder lock) |
+| Mock/debug port already in use | `InvalidStateException` on server start |
 | Call after `close()` | `InvalidStateException` (session closed) |
 | `runFunction` / `executeSteps` / `getPluginSession` on Default session | `InvalidStateException` (interactive only) |
 | Function / steps errored | `InvalidStateException` with status message |
 | Unknown function | `InvalidArgumentException` |
 | Empty step XML (`compileSteps` / `executeSteps`) | `InvalidArgumentException` |
 
-After close, `AutomationContext.getInstance()` is cleared so another session can start.
+After close, `AutomationContext.getInstance()` is cleared on the bound thread so another session can start there. Concurrent sessions on other threads are unaffected.
 
 ## Packages cheat sheet
 

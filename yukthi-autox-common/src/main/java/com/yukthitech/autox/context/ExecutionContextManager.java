@@ -203,7 +203,7 @@ public class ExecutionContextManager
 		return getExecutionContextStack().executionStack;
 	}
 	
-	public void setGlobalAttribute(String name, Object value)
+	public synchronized void setGlobalAttribute(String name, Object value)
 	{
 		if(globalContext == null)
 		{
@@ -223,7 +223,7 @@ public class ExecutionContextManager
 		});
 	}
 	
-	public Object getGlobalAttribute(String name)
+	public synchronized Object getGlobalAttribute(String name)
 	{
 		if(globalContext == null)
 		{

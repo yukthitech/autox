@@ -78,8 +78,8 @@ public class ApplicationConfiguration implements IDynamicNodeAcceptor
 	private List<ILogMonitor> logMonitors = new ArrayList<>();
 	
 	/**
-	 * Work directory in which temp files and folders will be created.
-	 * The work directory by default will be deleted and recreated during starting.
+	 * Base directory under which each AutomationContext creates a UUID session subfolder
+	 * for temp files. Existing contents of this base are left untouched.
 	 */
 	private String workDirectory = "./work";
 	
@@ -418,9 +418,10 @@ public class ApplicationConfiguration implements IDynamicNodeAcceptor
 	}
 
 	/**
-	 * Gets the work directory in which temp files and folders will be created. The work directory by default will be deleted and recreated during starting.
+	 * Gets the base work directory. Each session creates a UUID subfolder under this base;
+	 * existing files/folders in the base are not deleted or modified.
 	 *
-	 * @return the work directory in which temp files and folders will be created
+	 * @return the configured work-directory base path
 	 */
 	public String getWorkDirectory()
 	{
@@ -428,9 +429,10 @@ public class ApplicationConfiguration implements IDynamicNodeAcceptor
 	}
 
 	/**
-	 * Sets the work directory in which temp files and folders will be created. The work directory by default will be deleted and recreated during starting.
+	 * Sets the base work directory. Each AutomationContext creates a UUID session subfolder
+	 * under this path and deletes only that subfolder on reset. Existing base contents are left alone.
 	 *
-	 * @param workDirectory the new work directory in which temp files and folders will be created
+	 * @param workDirectory the new work-directory base path
 	 */
 	public void setWorkDirectory(String workDirectory)
 	{

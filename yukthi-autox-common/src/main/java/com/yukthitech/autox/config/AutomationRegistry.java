@@ -33,6 +33,12 @@ import com.yukthitech.autox.plugin.IPlugin;
 /**
  * Registry of dynamic app-config types (plugins and log monitors) discovered
  * from the classpath via Reflections.
+ * <p>
+ * <b>Process / app scoped</b> (not per AutomationContext). Used while parsing
+ * {@link ApplicationConfiguration}, before a context exists. Concurrent sessions
+ * share the same classpath type map after {@link #ensureLoaded()}; do not call
+ * {@link #reset()} while sessions are active.
+ * </p>
  *
  * @author akranthikiran
  */

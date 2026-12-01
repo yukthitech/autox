@@ -24,8 +24,25 @@ public class AutomationEventManager implements IAutomationEventManager
 	
 	public AutomationEventManager()
 	{
-		String listenerNamesStr = System.getProperty(IAutomationConstants.AUTOX_SYS_PROP_LISTENERS);
-		
+		addListenersFromNames(System.getProperty(IAutomationConstants.AUTOX_SYS_PROP_LISTENERS),
+				"system property '" + IAutomationConstants.AUTOX_SYS_PROP_LISTENERS + "'");
+	}
+
+	/**
+	 * Adds listeners from CLI {@code -el} / {@code --event-listeners} after args are parsed.
+	 * Duplicate types already registered (e.g. from {@code -Dautox.eventListeners}) are skipped.
+	 */
+	public void addListenersFromCli(String eventListeners)
+	{
+		addListenersFromNames(eventListeners, "CLI --event-listeners");
+	}
+
+	/**
+	 * Instantiates and registers listeners from a comma-separated list of class names.
+	 * Skips a class if an instance of the same type is already registered.
+	 */
+	private void addListenersFromNames(String listenerNamesStr, String sourceLabel)
+	{
 		if(StringUtils.isBlank(listenerNamesStr))
 		{
 			return;
@@ -36,9 +53,14 @@ public class AutomationEventManager implements IAutomationEventManager
 		
 		for(String name : listenerNames)
 		{
+			if(StringUtils.isBlank(name))
+			{
+				continue;
+			}
+
 			try
 			{
-				Class<?> cls = Class.forName(name);
+				Class<?> cls = Class.forName(name.trim());
 				listener = cls.getConstructor().newInstance();
 			}catch(Exception ex)
 			{
@@ -50,13 +72,35 @@ public class AutomationEventManager implements IAutomationEventManager
 			
 			if(!(listener instanceof IAutomationListener))
 			{
-				System.err.println(String.format("Invalid listener is specified in '%s' system property: %s", 
-						IAutomationConstants.AUTOX_SYS_PROP_LISTENERS, name));
+				System.err.println(String.format("Invalid listener is specified in %s: %s",
+						sourceLabel, name));
 				System.exit(-1);
 			}
+
+			IAutomationListener automationListener = (IAutomationListener) listener;
+
+			if(hasListenerType(automationListener.getClass()))
+			{
+				logger.warn("Ignoring duplicate automation listener type {} from {} (already registered)",
+						automationListener.getClass().getName(), sourceLabel);
+				continue;
+			}
 			
-			listeners.add((IAutomationListener) listener);
+			listeners.add(automationListener);
 		}
+	}
+
+	private boolean hasListenerType(Class<?> listenerType)
+	{
+		for(IAutomationListener existing : listeners)
+		{
+			if(existing.getClass().equals(listenerType))
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 	
 	@Override

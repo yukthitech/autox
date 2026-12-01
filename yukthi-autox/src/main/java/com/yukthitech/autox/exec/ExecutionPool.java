@@ -56,6 +56,8 @@ public class ExecutionPool implements IExecutionPool
 		
 		private Cleanup afterChildFromParent;
 		
+		private final AutomationContext parentContext;
+		
 		public ExecutorRunnable(Executor executor, AutoxCountDownLatch countDownLatch, ExecutorService threadPool, Setup beforeChildFromParent, Cleanup afterChildFromParent)
 		{
 			this.executor = executor;
@@ -63,6 +65,7 @@ public class ExecutionPool implements IExecutionPool
 			this.threadPool = threadPool;
 			this.beforeChildFromParent = beforeChildFromParent;
 			this.afterChildFromParent = afterChildFromParent;
+			this.parentContext = AutomationContext.getInstance();
 		}
 		
 		public void addDependent(ExecutorRunnable executorRunnable)
@@ -95,20 +98,28 @@ public class ExecutionPool implements IExecutionPool
 		
 		public void run() 
 		{
-			AsyncTryCatchBlock.doTry(executor.getUniqueId(), callback -> 
+			AutomationContext.inheritContext(parentContext);
+			
+			try
 			{
-				//if init fail, consider execution to be failed and dont invoke execute()
-				executor.execute(beforeChildFromParent, afterChildFromParent, callback);
-			}).onError((callback, ex) -> 
+				AsyncTryCatchBlock.doTry(executor.getUniqueId(), callback -> 
+				{
+					//if init fail, consider execution to be failed and dont invoke execute()
+					executor.execute(beforeChildFromParent, afterChildFromParent, callback);
+				}).onError((callback, ex) -> 
+				{
+					logger.error("An error occurred while executing executor: " + executor, ex);
+				}).onFinally(callback -> 
+				{
+					checkDependencyItems();
+					
+					logger.debug("Execution completed: {}", executor.getUniqueId());
+					countDownLatch.countDown();
+				}).execute();
+			}finally
 			{
-				logger.error("An error occurred while executing executor: " + executor, ex);
-			}).onFinally(callback -> 
-			{
-				checkDependencyItems();
-				
-				logger.debug("Execution completed: {}", executor.getUniqueId());
-				countDownLatch.countDown();
-			}).execute();
+				AutomationContext.clearInheritContext();
+			}
 		}
 	}
 	

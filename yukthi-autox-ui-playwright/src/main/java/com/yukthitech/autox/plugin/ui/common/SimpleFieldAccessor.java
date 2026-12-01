@@ -17,6 +17,8 @@ package com.yukthitech.autox.plugin.ui.common;
 
 import java.util.List;
 
+import org.apache.commons.lang3.StringUtils;
+
 import com.yukthitech.autox.context.AutomationContext;
 
 /**
@@ -65,7 +67,12 @@ public class SimpleFieldAccessor implements IFieldAccessor
 		
 		try
 		{
-			element.clear();
+			// Clear the field if the value is blank
+			if(StringUtils.isBlank(strValue))
+			{
+				element.clear();
+				return;
+			}
 		}catch(Exception ex)
 		{
 			context.getExecutionLogger().debug("Ignoring error while trying to clear the field. Error: {}", "" + ex);

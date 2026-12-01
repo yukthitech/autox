@@ -36,6 +36,11 @@ import com.yukthitech.utils.exceptions.InvalidStateException;
 /**
  * Mock server wrapping the jetty server. This maintains the responses being mocked
  * and requests received (till reset() is called).
+ * <p>
+ * The listen port is process-wide. Concurrent Autox sessions in one JVM must use
+ * distinct ports; if the port is already occupied, construction fails with
+ * {@link InvalidStateException}. Callers are responsible for uniqueness.
+ * </p>
  * @author akiran
  */
 public class MockServer implements IDynAutomationService

@@ -63,6 +63,12 @@ public class UiSetValueStep extends AbstractParentUiStep
 	private boolean pressEnterAtEnd = false;
 
 	/**
+	 * If true, field is first cleared with empty value before setting the actual value.
+	 */
+	@Param(description = "If true, field is first set with empty value before setting the actual value. Default: false", required = false)
+	private boolean preclear = false;
+
+	/**
 	 * Sets the html locator of the form or container (like DIV) enclosing the
 	 * input elements.
 	 *
@@ -95,12 +101,36 @@ public class UiSetValueStep extends AbstractParentUiStep
 	{
 		this.pressEnterAtEnd = pressEnterAtEnd;
 	}
+
+	/**
+	 * Sets whether the field should be cleared before setting the value.
+	 *
+	 * @param preclear the new preclear flag
+	 */
+	public void setPreclear(boolean preclear)
+	{
+		this.preclear = preclear;
+	}
 	
 	public static boolean setUiValue(AutomationContext context, String driver, Object parentElement, String locator, Object value, boolean pressEnter)
+	{
+		return setUiValue(context, driver, parentElement, locator, value, pressEnter, false);
+	}
+
+	public static boolean setUiValue(AutomationContext context, String driver, Object parentElement, String locator, Object value, boolean pressEnter, boolean preclear)
 	{
 		if(value == null)
 		{
 			value = "";
+		}
+
+		if(preclear)
+		{
+			if(!UiAutomationUtils.populateField(driver, parentElement, locator, ""))
+			{
+				logger.error("Failed to pre-clear element '{}'", getLocatorWithParent(parentElement, locator));
+				return false;
+			}
 		}
 		
 		if(!UiAutomationUtils.populateField(driver, parentElement, locator, value))
@@ -132,7 +162,7 @@ public class UiSetValueStep extends AbstractParentUiStep
 	{
 		logger.debug("Populating field {} with value - {}", getLocatorWithParent(locator), value);
 		
-		if(!setUiValue(context, driverName, parentElement, locator, value, pressEnterAtEnd))
+		if(!setUiValue(context, driverName, parentElement, locator, value, pressEnterAtEnd, preclear))
 		{
 			throw new TestCaseFailedException(this, "Failed to fill element '{}' with value - {}", getLocatorWithParent(locator), value);
 		}

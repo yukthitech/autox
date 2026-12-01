@@ -27,6 +27,9 @@ import java.util.function.Consumer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.yukthitech.autox.context.AutomationContext;
+import com.yukthitech.utils.exceptions.InvalidStateException;
+
 /**
  * In-process sink for host apps. Dispatches events asynchronously on a dedicated
  * thread so listeners can resume / step without deadlocking the paused execution thread.
@@ -36,27 +39,72 @@ import org.apache.logging.log4j.Logger;
 public class InProcessDebugEventSink implements IDebugEventSink
 {
 	private static final Logger logger = LogManager.getLogger(InProcessDebugEventSink.class);
-	
-	private static final AtomicInteger THREAD_SEQ = new AtomicInteger(0);
+
+	/**
+	 * {@link AutomationContext#getSessionData()} key for dispatcher thread name sequence.
+	 */
+	private static final String SESSION_KEY_THREAD_SEQ = "inProcessDebugEventSinkThreadSeq";
 	
 	private final List<Consumer<Serializable>> listeners = new CopyOnWriteArrayList<>();
 	
-	private final ExecutorService dispatcher;
+	private ExecutorService dispatcher;
 	
 	private volatile boolean closed;
 	
 	public InProcessDebugEventSink()
+	{}
+
+	/**
+	 * Next thread name sequence from the active session's {@code sessionData}.
+	 */
+	private static int nextThreadSeq()
 	{
-		this.dispatcher = Executors.newSingleThreadExecutor(new ThreadFactory()
+		AutomationContext ctx = AutomationContext.getInstance();
+
+		if(ctx == null)
 		{
-			@Override
-			public Thread newThread(Runnable r)
+			throw new InvalidStateException(
+					"Cannot create in-process debug dispatcher without an active AutomationContext");
+		}
+
+		AtomicInteger seq = (AtomicInteger) ctx.getSessionData(SESSION_KEY_THREAD_SEQ);
+
+		if(seq == null)
+		{
+			seq = new AtomicInteger(0);
+			AtomicInteger existing = (AtomicInteger) ctx.getSessionData().putIfAbsent(SESSION_KEY_THREAD_SEQ, seq);
+
+			if(existing != null)
 			{
-				Thread t = new Thread(r, "Autox-DebugEventSink-" + THREAD_SEQ.incrementAndGet());
-				t.setDaemon(true);
-				return t;
+				seq = existing;
 			}
-		});
+		}
+
+		return seq.incrementAndGet();
+	}
+
+	private synchronized ExecutorService ensureDispatcher()
+	{
+		if(closed)
+		{
+			return null;
+		}
+
+		if(dispatcher == null)
+		{
+			dispatcher = Executors.newSingleThreadExecutor(new ThreadFactory()
+			{
+				@Override
+				public Thread newThread(Runnable r)
+				{
+					Thread t = new Thread(r, "Autox-DebugEventSink-" + nextThreadSeq());
+					t.setDaemon(true);
+					return t;
+				}
+			});
+		}
+
+		return dispatcher;
 	}
 	
 	/**
@@ -84,8 +132,15 @@ public class InProcessDebugEventSink implements IDebugEventSink
 		{
 			return;
 		}
+
+		ExecutorService exec = ensureDispatcher();
+
+		if(exec == null)
+		{
+			return;
+		}
 		
-		dispatcher.execute(() ->
+		exec.execute(() ->
 		{
 			for(Consumer<Serializable> listener : listeners)
 			{
@@ -110,6 +165,11 @@ public class InProcessDebugEventSink implements IDebugEventSink
 		
 		closed = true;
 		listeners.clear();
-		dispatcher.shutdownNow();
+
+		if(dispatcher != null)
+		{
+			dispatcher.shutdownNow();
+			dispatcher = null;
+		}
 	}
 }

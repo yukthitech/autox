@@ -93,6 +93,13 @@ public class AutoxCliArguments
 	private String folderLimits;
 
 	/**
+	 * Comma-separated automation event listener class names ({@code IAutomationListener}).
+	 * Combined with {@code -Dautox.eventListeners}; duplicate types are ignored.
+	 */
+	@CliArgument(name = "el", longName = "event-listeners", description = "Comma-separated automation event listener class names (IAutomationListener). Combined with -Dautox.eventListeners; duplicate types ignored.", required = false)
+	private String eventListeners;
+
+	/**
 	 * Sets the if specified the execution will be limited only for this test
 	 * suites and test-cases of this execution suite.
 	 *
@@ -309,6 +316,22 @@ public class AutoxCliArguments
 	public void setFolderLimits(String folderLimits)
 	{
 		this.folderLimits = folderLimits;
+	}
+
+	/**
+	 * Gets comma-separated automation event listener class names from CLI.
+	 */
+	public String getEventListeners()
+	{
+		return eventListeners;
+	}
+
+	/**
+	 * Sets comma-separated automation event listener class names from CLI.
+	 */
+	public void setEventListeners(String eventListeners)
+	{
+		this.eventListeners = eventListeners;
 	}
 	
 	/**

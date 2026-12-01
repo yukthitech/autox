@@ -14,6 +14,7 @@ java com.yukthitech.autox.AutomationLauncher \
 | `<app-config-file>` | Yes | Path to `app-configuration.xml` |
 | `-rf`, `--reports-folder` | Yes | Output folder for HTML reports |
 | `-prop`, `--property-file` | No | Path to `app.properties` |
+| `-el`, `--event-listeners` | No | Comma-separated `IAutomationListener` class names. Combined with `-Dautox.eventListeners`; duplicate types ignored |
 
 ## Filtering test execution
 

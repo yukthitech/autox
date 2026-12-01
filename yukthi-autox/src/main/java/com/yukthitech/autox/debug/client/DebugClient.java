@@ -35,6 +35,7 @@ import org.apache.commons.lang3.SerializationUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.yukthitech.autox.context.AutomationContext;
 import com.yukthitech.autox.debug.common.ClientMessage;
 import com.yukthitech.autox.debug.common.ClientMssgDebuggerInit;
 import com.yukthitech.autox.debug.common.ServerMssgConfirmation;
@@ -48,8 +49,12 @@ import com.yukthitech.utils.exceptions.InvalidStateException;
 public class DebugClient
 {
 	private static Logger logger = LogManager.getLogger(DebugClient.class);
-	
-	private static AtomicInteger counter = new AtomicInteger(); 
+
+	/**
+	 * {@link AutomationContext#getSessionData()} key for reader/listener thread name sequence.
+	 * Used when a context is bound (e.g. Autox tests); Prism tooling uses {@link #localThreadSeq}.
+	 */
+	private static final String SESSION_KEY_THREAD_SEQ = "debugClientThreadSeq";
 	
 	/**
 	 * Gap time at which server connection should be checked.
@@ -117,14 +122,47 @@ public class DebugClient
 	private ReentrantLock callbackLock = new ReentrantLock();
 	
 	private ClientMssgDebuggerInit initMssg;
+
+	/**
+	 * Fallback sequence when no {@link AutomationContext} is active (IDE / tooling).
+	 */
+	private final AtomicInteger localThreadSeq = new AtomicInteger(0);
 	
 	private DebugClient(String serverHost, int serverPort)
 	{
 		this.serverHost = serverHost;
 		this.serverPort = serverPort;
 		
-		readerThread = new Thread(this::readDataFromServer, "Debug Client Reader - " + counter.incrementAndGet());
-		listenerThread = new Thread(this::invokeListeners, "Debug Client Listeners - " + counter.incrementAndGet());
+		readerThread = new Thread(this::readDataFromServer, "Debug Client Reader - " + nextThreadSeq());
+		listenerThread = new Thread(this::invokeListeners, "Debug Client Listeners - " + nextThreadSeq());
+	}
+
+	/**
+	 * Next thread name sequence from sessionData when a context is bound; otherwise this client instance.
+	 */
+	private int nextThreadSeq()
+	{
+		AutomationContext ctx = AutomationContext.getInstance();
+
+		if(ctx == null)
+		{
+			return localThreadSeq.incrementAndGet();
+		}
+
+		AtomicInteger seq = (AtomicInteger) ctx.getSessionData(SESSION_KEY_THREAD_SEQ);
+
+		if(seq == null)
+		{
+			seq = new AtomicInteger(0);
+			AtomicInteger existing = (AtomicInteger) ctx.getSessionData().putIfAbsent(SESSION_KEY_THREAD_SEQ, seq);
+
+			if(existing != null)
+			{
+				seq = existing;
+			}
+		}
+
+		return seq.incrementAndGet();
 	}
 	
 	public static DebugClient newClient(String serverHost, int serverPort, ClientMssgDebuggerInit initMssg)

@@ -18,6 +18,7 @@ package com.yukthitech.autox.debug.server.handler;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.yukthitech.autox.context.AutomationContext;
 import com.yukthitech.autox.debug.common.ClientMssgDebuggerInit;
 import com.yukthitech.autox.debug.common.ServerMssgConfirmation;
 
@@ -28,20 +29,30 @@ import com.yukthitech.autox.debug.common.ServerMssgConfirmation;
 public class DebuggerInitHandler extends AbstractServerDataHandler<ClientMssgDebuggerInit>
 {
 	private static Logger logger = LogManager.getLogger(DebuggerInitHandler.class);
-	
+
 	/**
-	 * Flag indicating if init message is processed or not.
+	 * {@link AutomationContext#getSessionData()} key for debugger client init completion.
 	 */
-	private static boolean initialized = false;
+	private static final String SESSION_KEY_DEBUGGER_INITIALIZED = "debuggerInitialized";
 
 	public DebuggerInitHandler()
 	{
 		super(ClientMssgDebuggerInit.class);
 	}
 	
+	/**
+	 * Whether the current session's debug client has sent init (session-scoped).
+	 */
 	public static boolean isInitialized()
 	{
-		return initialized;
+		AutomationContext ctx = AutomationContext.getInstance();
+
+		if(ctx == null)
+		{
+			return false;
+		}
+
+		return Boolean.TRUE.equals(ctx.getSessionData(SESSION_KEY_DEBUGGER_INITIALIZED));
 	}
 
 	@Override
@@ -50,7 +61,7 @@ public class DebuggerInitHandler extends AbstractServerDataHandler<ClientMssgDeb
 		logger.debug("Executing interactive test case command: {}", data);
 		
 		debugFlowManager.setDebugPoints(data.getDebugPoints());
-		initialized = true;
+		automationContext.setSessionData(SESSION_KEY_DEBUGGER_INITIALIZED, Boolean.TRUE);
 		
 		debugFlowManager.sendClientMessage(new ServerMssgConfirmation(data.getRequestId(), true, null));
 	}

@@ -16,6 +16,10 @@
 package com.yukthitech.autox.context;
 
 import java.io.File;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
+import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -23,6 +27,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -56,7 +63,13 @@ import com.yukthitech.utils.exceptions.InvalidConfigurationException;
 import com.yukthitech.utils.exceptions.InvalidStateException;
 
 /**
- * Automation Context information. 
+ * Automation Context information.
+ * <p>
+ * Bound per thread via {@link ThreadLocal}. The creating thread is the owner.
+ * Pool / child workers must call {@link #inheritContext(AutomationContext)} /
+ * {@link #clearInheritContext()}. Interactive host threads access the context only
+ * through {@code AutoxSession} (not via {@link #getInstance()} on the caller).
+ * </p>
  * @author akiran
  */
 public class AutomationContext
@@ -64,9 +77,29 @@ public class AutomationContext
 	private static Logger logger = LogManager.getLogger(AutomationContext.class);
 	
 	/**
-	 * Automation context that can be accessed anywhere needed.
+	 * Per-thread automation context. Not inheritable; pool children must call {@link #inheritContext}.
 	 */
-	private static AutomationContext instance;
+	private static final ThreadLocal<AutomationContext> CURRENT = new ThreadLocal<>();
+	
+	/**
+	 * Marker file name used for exclusive report-folder ownership.
+	 */
+	private static final String REPORT_LOCK_FILE_NAME = ".autox-report.lock";
+	
+	/**
+	 * Number of child threads that currently hold this context via {@link #inheritContext}.
+	 */
+	private final AtomicInteger childActiveCount = new AtomicInteger(0);
+	
+	/**
+	 * Sequence for synthetic interactive step source file names (per session).
+	 */
+	private final AtomicInteger dynamicSourceSeq = new AtomicInteger(0);
+	
+	/**
+	 * Monitor for {@link #waitForChildContext(long)}.
+	 */
+	private final Object childMonitor = new Object();
 	
 	/**
 	 * Basic arguments specified from command line context.
@@ -79,19 +112,19 @@ public class AutomationContext
 	private ApplicationConfiguration appConfiguration;
 	
 	/**
-	 * Work directory to be used for this context.
+	 * Session-specific work directory (UUID subfolder under the configured base).
 	 */
 	private File workDirectory;
 	
 	/**
-	 * Name to step group mapping.
+	 * Name to step group mapping (safe for parallel pool children of one session).
 	 */
-	private Map<String, Function> nameToFunction = new HashMap<>();
+	private Map<String, Function> nameToFunction = new ConcurrentHashMap<>();
 	
 	/**
-	 * Name to execution suite mapping.
+	 * Name to execution suite mapping (safe for parallel pool children of one session).
 	 */
-	private Map<String, ExecutionSuite> nameToExecutionSuite = new HashMap<>();
+	private Map<String, ExecutionSuite> nameToExecutionSuite = new ConcurrentHashMap<>();
 
 	/**
 	 * Persistence storage to persist data across the executions.
@@ -108,6 +141,16 @@ public class AutomationContext
 	 * Report folder where reports should be generated.
 	 */
 	private File reportFolder;
+	
+	/**
+	 * Open channel for {@link #REPORT_LOCK_FILE_NAME} while this context owns the report folder.
+	 */
+	private FileChannel reportFolderLockChannel;
+	
+	/**
+	 * Exclusive lock on {@link #REPORT_LOCK_FILE_NAME}; released on {@link #reset()} or JVM exit.
+	 */
+	private FileLock reportFolderLock;
 	
 	/**
 	 * The test suite parser handler.
@@ -177,12 +220,17 @@ public class AutomationContext
 	/**
 	 * Dynamically registered session services (e.g. mock servers), keyed by unique name.
 	 */
-	private final Map<String, IDynAutomationService> dynAutomationServices = new HashMap<>();
+	private final Map<String, IDynAutomationService> dynAutomationServices = new ConcurrentHashMap<>();
 	
 	/**
 	 * Prefix expression factory for this session (customs are session-scoped; Java parsers are process-level).
 	 */
 	private final PrefixExpressionFactory prefixExpressionFactory = new PrefixExpressionFactory();
+
+	/**
+	 * Session-scoped bag for arbitrary per-execution data (e.g. custom prefix / UI locator maps).
+	 */
+	private final Map<String, Object> sessionData = new ConcurrentHashMap<>();
 	
 	/**
 	 * Object currently being loaded (e.g. test-case-data map during dynamic data provider evaluation).
@@ -200,22 +248,19 @@ public class AutomationContext
 		this.eventManager = new EventManager(appConfiguration);
 		this.logMonitorManager = new LogMonitorManager(appConfiguration.getLogMonitors());
 		
-		this.workDirectory = new File(appConfiguration.getWorkDirectory());
-		
 		try
 		{
-			if(workDirectory.exists())
-			{
-				AutomationUtils.deleteFolder(workDirectory);
-			}
-			
-			FileUtils.forceMkdir(workDirectory);
+			File workBase = new File(appConfiguration.getWorkDirectory());
+			FileUtils.forceMkdir(workBase);
+			this.workDirectory = new File(workBase, UUID.randomUUID().toString());
+			FileUtils.forceMkdir(this.workDirectory);
+			logger.info("Using session work directory: {}", this.workDirectory.getAbsolutePath());
 		}catch(Exception ex)
 		{
-			throw new InvalidStateException("An error occurred while cleaning up work directory", ex);
+			throw new InvalidStateException("An error occurred while creating session work directory", ex);
 		}
 		
-		AutomationContext.instance = this;
+		CURRENT.set(this);
 		
 		this.persistenceStorage = new PersistenceStorage(appConfiguration);
 	}
@@ -226,11 +271,19 @@ public class AutomationContext
 	}
 
 	/**
-	 * Resets all session-scoped managers owned by this context, then clears the global instance
-	 * when this context is the current one.
+	 * Resets all session-scoped managers owned by this context, then unbinds this context
+	 * from the current thread when it is the active one.
 	 */
 	public void reset() throws Exception
 	{
+		if(childActiveCount.get() != 0)
+		{
+			throw new InvalidStateException(
+					"Cannot reset AutomationContext while {} child thread(s) still hold it via inheritContext. "
+					+ "Call waitForChildContext() first.",
+					childActiveCount.get());
+		}
+		
 		try
 		{
 			executionContextManager.close();
@@ -340,6 +393,8 @@ public class AutomationContext
 		{
 			logger.warn("Error while clearing custom prefix expressions", ex);
 		}
+
+		sessionData.clear();
 		
 		closeDynAutomationServices();
 		
@@ -354,9 +409,66 @@ public class AutomationContext
 			logger.warn("Error while closing application configuration", ex);
 		}
 		
-		if(instance == this)
+		if(workDirectory != null)
 		{
-			instance = null;
+			File sessionWorkDir = workDirectory;
+			logger.info("Deleting session work directory: {}", sessionWorkDir.getAbsolutePath());
+			
+			try
+			{
+				if(sessionWorkDir.exists())
+				{
+					AutomationUtils.deleteFolder(sessionWorkDir);
+				}
+			}catch(Exception ex)
+			{
+				logger.warn("Failed to delete session work directory: {}", sessionWorkDir.getAbsolutePath(), ex);
+				FileUtils.deleteQuietly(sessionWorkDir);
+			}
+		}
+		
+		releaseReportFolderLock();
+		
+		if(CURRENT.get() == this)
+		{
+			CURRENT.remove();
+		}
+	}
+	
+	/**
+	 * Releases the exclusive report-folder lock if held. Best-effort; does not delete report output.
+	 */
+	private void releaseReportFolderLock()
+	{
+		if(reportFolderLock != null)
+		{
+			try
+			{
+				if(reportFolderLock.isValid())
+				{
+					reportFolderLock.release();
+				}
+			}catch(Exception ex)
+			{
+				logger.warn("Failed to release report folder lock", ex);
+			}finally
+			{
+				reportFolderLock = null;
+			}
+		}
+		
+		if(reportFolderLockChannel != null)
+		{
+			try
+			{
+				reportFolderLockChannel.close();
+			}catch(Exception ex)
+			{
+				logger.warn("Failed to close report folder lock channel", ex);
+			}finally
+			{
+				reportFolderLockChannel = null;
+			}
 		}
 	}
 	
@@ -418,13 +530,103 @@ public class AutomationContext
 	}
 	
 	/**
-	 * Gets the automation context that can be accessed anywhere needed.
+	 * Gets the automation context bound to the current thread, if any.
 	 *
-	 * @return the automation context that can be accessed anywhere needed
+	 * @return the automation context for this thread, or {@code null}
 	 */
 	public static AutomationContext getInstance()
 	{
-		return instance;
+		return CURRENT.get();
+	}
+	
+	/**
+	 * Binds {@code parent} to the current thread as a child inherit and increments the child counter.
+	 * The current thread must not already have a context.
+	 *
+	 * @param parent context from the owning / submitting thread
+	 */
+	public static void inheritContext(AutomationContext parent)
+	{
+		if(parent == null)
+		{
+			throw new InvalidArgumentException("Parent AutomationContext cannot be null");
+		}
+		
+		if(CURRENT.get() != null)
+		{
+			throw new InvalidStateException(
+					"Current thread already has an AutomationContext; cannot inherit another");
+		}
+		
+		CURRENT.set(parent);
+		parent.childActiveCount.incrementAndGet();
+	}
+	
+	/**
+	 * Decrements the child counter for the context bound to this thread and unbinds it.
+	 * Must be paired with {@link #inheritContext(AutomationContext)} on the same thread.
+	 */
+	public static void clearInheritContext()
+	{
+		AutomationContext ctx = CURRENT.get();
+		
+		if(ctx == null)
+		{
+			throw new InvalidStateException(
+					"No AutomationContext bound to current thread; cannot clearInheritContext");
+		}
+		
+		int previous = ctx.childActiveCount.getAndDecrement();
+		
+		if(previous <= 0)
+		{
+			ctx.childActiveCount.incrementAndGet();
+			throw new InvalidStateException(
+					"clearInheritContext called with childActiveCount already at zero");
+		}
+		
+		CURRENT.remove();
+		
+		if(previous == 1)
+		{
+			synchronized(ctx.childMonitor)
+			{
+				ctx.childMonitor.notifyAll();
+			}
+		}
+	}
+	
+	/**
+	 * Waits until no child threads hold this context via {@link #inheritContext}, or until timeout.
+	 *
+	 * @param timeoutMillis maximum time to wait
+	 * @return {@code true} if child count reached zero; {@code false} on timeout
+	 */
+	public boolean waitForChildContext(long timeoutMillis) throws InterruptedException
+	{
+		if(timeoutMillis < 0)
+		{
+			throw new InvalidArgumentException("timeoutMillis cannot be negative: {}", timeoutMillis);
+		}
+		
+		long deadline = System.currentTimeMillis() + timeoutMillis;
+		
+		synchronized(childMonitor)
+		{
+			while(childActiveCount.get() != 0)
+			{
+				long remaining = deadline - System.currentTimeMillis();
+				
+				if(remaining <= 0)
+				{
+					return false;
+				}
+				
+				childMonitor.wait(remaining);
+			}
+			
+			return true;
+		}
 	}
 	
 	/**
@@ -685,13 +887,23 @@ public class AutomationContext
 	}
 
 	/**
-	 * Gets the work directory to be used for this context.
+	 * Gets the session-specific work directory (UUID subfolder under the configured base).
+	 * Existing files/folders in the configured base are left untouched.
 	 *
-	 * @return the work directory to be used for this context
+	 * @return the session work directory
 	 */
 	public File getWorkDirectory()
 	{
 		return workDirectory;
+	}
+
+	/**
+	 * Next synthetic source file name for dynamic interactive {@code executeSteps}
+	 * (session-scoped sequence).
+	 */
+	public File nextDynamicSourceFile()
+	{
+		return new File("interactive-steps-" + dynamicSourceSeq.incrementAndGet() + ".xml");
 	}
 	
 	/**
@@ -800,13 +1012,96 @@ public class AutomationContext
 	}
 
 	/**
-	 * Sets the report folder where reports should be generated.
+	 * Sets the report folder and takes an exclusive lock on {@code .autox-report.lock} inside it.
+	 * Lock is acquired first; on success other folder contents are deleted (lock file kept).
+	 * If the lock cannot be acquired, fails without deleting. Pass {@code null} for Log4j-only mode.
+	 * Prefer a local filesystem: {@link FileLock} is advisory and may not isolate sessions on NFS/SMB.
 	 *
 	 * @param reportFolder the new report folder where reports should be generated
 	 */
 	public void setReportFolder(File reportFolder)
 	{
-		this.reportFolder = reportFolder;
+		releaseReportFolderLock();
+		this.reportFolder = null;
+		
+		if(reportFolder == null)
+		{
+			return;
+		}
+		
+		try
+		{
+			FileUtils.forceMkdir(reportFolder);
+			
+			File lockFile = new File(reportFolder, REPORT_LOCK_FILE_NAME);
+			FileChannel channel = FileChannel.open(lockFile.toPath(),
+					StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+			FileLock lock = null;
+			
+			try
+			{
+				lock = channel.tryLock();
+			}catch(OverlappingFileLockException ex)
+			{
+				channel.close();
+				throw new InvalidStateException(
+						"Report folder already in use by another Autox session: {}",
+						reportFolder.getAbsolutePath(), ex);
+			}
+			
+			if(lock == null)
+			{
+				channel.close();
+				throw new InvalidStateException(
+						"Report folder already in use by another Autox session: {}",
+						reportFolder.getAbsolutePath());
+			}
+			
+			this.reportFolderLockChannel = channel;
+			this.reportFolderLock = lock;
+			
+			File[] children = reportFolder.listFiles();
+			
+			if(children != null)
+			{
+				for(File child : children)
+				{
+					if(REPORT_LOCK_FILE_NAME.equals(child.getName()))
+					{
+						continue;
+					}
+					
+					try
+					{
+						if(child.isDirectory())
+						{
+							AutomationUtils.deleteFolder(child);
+						}
+						else
+						{
+							FileUtils.forceDelete(child);
+						}
+					}catch(Exception ex)
+					{
+						releaseReportFolderLock();
+						throw new InvalidStateException(
+								"Failed to clean report folder after acquiring lock: {}",
+								reportFolder.getAbsolutePath(), ex);
+					}
+				}
+			}
+			
+			this.reportFolder = reportFolder;
+			logger.info("Acquired exclusive lock on report folder: {}", reportFolder.getAbsolutePath());
+		}catch(InvalidStateException ex)
+		{
+			throw ex;
+		}catch(Exception ex)
+		{
+			releaseReportFolderLock();
+			throw new InvalidStateException(
+					"Failed to acquire report folder lock: {}", reportFolder.getAbsolutePath(), ex);
+		}
 	}
 	
 	/**
@@ -923,6 +1218,30 @@ public class AutomationContext
 	public PrefixExpressionFactory getPrefixExpressionFactory()
 	{
 		return prefixExpressionFactory;
+	}
+
+	/**
+	 * Session-scoped data bag for this execution (cleared on {@link #reset()}).
+	 */
+	public Map<String, Object> getSessionData()
+	{
+		return sessionData;
+	}
+
+	/**
+	 * Gets a value from {@link #sessionData}.
+	 */
+	public Object getSessionData(String key)
+	{
+		return sessionData.get(key);
+	}
+
+	/**
+	 * Puts a value into {@link #sessionData}.
+	 */
+	public void setSessionData(String key, Object value)
+	{
+		sessionData.put(key, value);
 	}
 
 	/**

@@ -18,7 +18,6 @@ package com.yukthitech.autox.interactive;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.nio.charset.Charset;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.io.IOUtils;
@@ -47,8 +46,6 @@ public class InteractiveXmlSupport
 {
 	private static final Logger logger = LogManager.getLogger(InteractiveXmlSupport.class);
 	
-	private static final AtomicInteger DYNAMIC_SOURCE_SEQ = new AtomicInteger(0);
-	
 	private static final String stepHolderTemplate;
 	
 	static
@@ -69,10 +66,11 @@ public class InteractiveXmlSupport
 	
 	/**
 	 * Next synthetic source file name for dynamic {@code executeSteps} (no caller source).
+	 * Delegates to the session {@link AutomationContext} sequence.
 	 */
-	public static File nextDynamicSourceFile()
+	public static File nextDynamicSourceFile(AutomationContext context)
 	{
-		return new File("interactive-steps-" + DYNAMIC_SOURCE_SEQ.incrementAndGet() + ".xml");
+		return context.nextDynamicSourceFile();
 	}
 	
 	/**
@@ -106,7 +104,7 @@ public class InteractiveXmlSupport
 		
 		TestSuiteParserHandler parserHandler = ensureParserHandler(context);
 		File previousFile = parserHandler.getFileBeingParsed();
-		File parseSource = nextDynamicSourceFile();
+		File parseSource = nextDynamicSourceFile(context);
 		parserHandler.setFileBeingParsed(parseSource);
 		
 		StepHolder stepHolder = new StepHolder();

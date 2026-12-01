@@ -18,11 +18,13 @@ package com.yukthitech.autox.prefix;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 
@@ -50,11 +52,29 @@ import com.yukthitech.utils.exceptions.InvalidStateException;
 
 /**
  * Factory for parsing expressions.
+ * <p>
+ * Annotated Java parsers ({@link #init}) are <b>process / app scoped</b> — shared across
+ * all {@link AutomationContext} instances in the JVM.
+ * Custom XML prefixes and UI locators live on the active context's
+ * {@link AutomationContext#getSessionData() sessionData} (not on this instance).
+ * When no context is bound (tooling fallback), custom maps read as empty and writes throw.
+ * Concurrent sessions must not {@code init} with conflicting packages or classloaders mid-flight.
+ * </p>
  * @author akiran
  */
 public class PrefixExpressionFactory
 {
 	private static Logger logger = LogManager.getLogger(PrefixExpressionFactory.class);
+
+	/**
+	 * {@link AutomationContext#getSessionData()} key for custom prefix expressions.
+	 */
+	private static final String SESSION_KEY_CUSTOM_PREFIX = "customPrefixExpressions";
+
+	/**
+	 * {@link AutomationContext#getSessionData()} key for custom UI locators.
+	 */
+	private static final String SESSION_KEY_CUSTOM_UI_LOCATORS = "customUiLocators";
 	
 	/**
 	 * Process-level parsers discovered from Java annotations. Shared across sessions.
@@ -65,23 +85,13 @@ public class PrefixExpressionFactory
 	 * Fallback factory used by tooling (docs/IDE) when no {@link AutomationContext} is active.
 	 */
 	private static PrefixExpressionFactory toolingFactory;
-	
-	/**
-	 * Session-scoped custom prefix expressions loaded from XML / interactive reload.
-	 */
-	private Map<String, CustomPrefixExpression> customPrefixExpressions = new HashMap<>();
-	
-	/**
-	 * Session-scoped custom UI locators loaded from XML / interactive reload.
-	 */
-	private Map<String, CustomPrefixExpression> customUiLocators = new HashMap<>();
 
 	public PrefixExpressionFactory()
 	{}
 	
 	/**
 	 * Scans classpath for annotated Java prefix-expression parsers (process-level).
-	 * Does not clear session custom expressions on the current context factory.
+	 * Does not clear session custom expressions on the current context.
 	 */
 	public static void init(ClassLoader classLoader, Set<String> basePackagesAct)
 	{
@@ -218,16 +228,64 @@ public class PrefixExpressionFactory
 	}
 	
 	/**
+	 * Session custom-expression map from {@link AutomationContext#getSessionData()} by key,
+	 * or empty when no context (read). Writes require an active context.
+	 */
+	@SuppressWarnings("unchecked")
+	private Map<String, CustomPrefixExpression> sessionCustomMap(String sessionKey, boolean forWrite)
+	{
+		AutomationContext ctx = AutomationContext.getInstance();
+
+		if(ctx == null)
+		{
+			if(forWrite)
+			{
+				throw new InvalidStateException(
+						"Cannot modify session data '{}' without an active AutomationContext", sessionKey);
+			}
+
+			return Collections.emptyMap();
+		}
+
+		Map<String, CustomPrefixExpression> map =
+				(Map<String, CustomPrefixExpression>) ctx.getSessionData(sessionKey);
+
+		if(map == null)
+		{
+			if(!forWrite)
+			{
+				return Collections.emptyMap();
+			}
+
+			map = new ConcurrentHashMap<>();
+			ctx.setSessionData(sessionKey, map);
+		}
+
+		return map;
+	}
+
+	private Map<String, CustomPrefixExpression> customPrefixMap(boolean forWrite)
+	{
+		return sessionCustomMap(SESSION_KEY_CUSTOM_PREFIX, forWrite);
+	}
+
+	private Map<String, CustomPrefixExpression> customUiLocatorMap(boolean forWrite)
+	{
+		return sessionCustomMap(SESSION_KEY_CUSTOM_UI_LOCATORS, forWrite);
+	}
+
+	/**
 	 * Clears session-scoped custom prefixes and UI locators. Does not touch Java-scanned parsers.
 	 */
 	public void clearCustomExpressions()
 	{
-		customPrefixExpressions.clear();
-		customUiLocators.clear();
+		customPrefixMap(true).clear();
+		customUiLocatorMap(true).clear();
 	}
 	
 	public void addCustomPrefixExpression(CustomPrefixExpression expression)
 	{
+		Map<String, CustomPrefixExpression> customPrefixExpressions = customPrefixMap(true);
 		CustomPrefixExpression existing = customPrefixExpressions.get(expression.getName());
 		
 		if(existing != null)
@@ -237,16 +295,17 @@ public class PrefixExpressionFactory
 					expression.getLocation().getName(), expression.getLineNumber());
 		}
 		
-		this.customPrefixExpressions.put(expression.getName(), expression);
+		customPrefixExpressions.put(expression.getName(), expression);
 	}
 	
 	public void addOrReplacePrefixExpression(CustomPrefixExpression expression)
 	{
-		this.customPrefixExpressions.put(expression.getName(), expression);
+		customPrefixMap(true).put(expression.getName(), expression);
 	}
 
 	public void addCustomUiLocator(CustomPrefixExpression expression)
 	{
+		Map<String, CustomPrefixExpression> customUiLocators = customUiLocatorMap(true);
 		CustomPrefixExpression existing = customUiLocators.get(expression.getName());
 		
 		if(existing != null)
@@ -256,12 +315,12 @@ public class PrefixExpressionFactory
 					expression.getLocation().getName(), expression.getLineNumber());
 		}
 		
-		this.customUiLocators.put(expression.getName(), expression);
+		customUiLocators.put(expression.getName(), expression);
 	}
 
 	public void addOrReplaceUiLocator(CustomPrefixExpression expression)
 	{
-		this.customUiLocators.put(expression.getName(), expression);
+		customUiLocatorMap(true).put(expression.getName(), expression);
 	}
 	
 	private static void addToken(StringBuilder token, char ch[], List<ExpressionToken> lst, int start, int end)
@@ -577,7 +636,7 @@ public class PrefixExpressionFactory
 		if(customExpr)
 		{
 			CustomPrefixExpression customPrefixExpression = customPrefixProvider != null ? 
-					customPrefixProvider.apply(prefix) : customPrefixExpressions.get(prefix);
+					customPrefixProvider.apply(prefix) : customPrefixMap(false).get(prefix);
 			
 			if(customPrefixExpression == null)
 			{
@@ -682,7 +741,7 @@ public class PrefixExpressionFactory
 			return null;
 		}
 		
-		CustomPrefixExpression customUiLocator = customUiLocators.get(exprType);
+		CustomPrefixExpression customUiLocator = customUiLocatorMap(false).get(exprType);
 		
 		if(customUiLocator == null)
 		{

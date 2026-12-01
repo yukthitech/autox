@@ -29,7 +29,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import com.yukthitech.autox.common.AutomationUtils;
 import com.yukthitech.autox.common.ContentStream;
 import com.yukthitech.autox.config.ApplicationConfiguration;
 import com.yukthitech.autox.context.AutomationContext;
@@ -178,12 +177,6 @@ public class AutomationLauncher
 		if(StringUtils.isNotBlank(basicArguments.getReportsFolder()))
 		{
 			reportFolder = new File(basicArguments.getReportsFolder());
-
-			// force delete report folder, on error try for 5 times
-			if(reportFolder.exists())
-			{
-				AutomationUtils.deleteFolder(reportFolder);
-			}
 		}
 		
 		// load the configuration
@@ -193,6 +186,7 @@ public class AutomationLauncher
 		PrefixExpressionFactory.init(null, appConfig.getBasePackages());
 
 		context.setBasicArguments(basicArguments);
+		// Lock + clean (except .autox-report.lock) happens inside setReportFolder
 		context.setReportFolder(reportFolder);
 		
 		return context;
