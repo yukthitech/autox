@@ -95,7 +95,7 @@ Test XML locators (`id:`, `xpath:`, `css:`, …) and shared step tags (`ui-click
 - Plugin: `action-timeout-millis` (default `3000`); process pool `-Dautox.playwright.browserPoolSize` (default `1`)
 - Optional driver fields: `channel`, `download-folder`, `extra-arguments`, `slow-mo`, `default-page` (`user-data-dir` is not supported)
 - CLI: `-wd` / `--webdriver` selects a named driver
-- Shared warm browsers + isolated `UiWorkspace` (context) per plugin session/driver
+- Shared warm browsers + isolated `UiWorkspace` (context) per plugin session/driver — safe for concurrent AutoxSessions in one JVM; raise `browserPoolSize` when many sessions need simultaneous UI work ([08-ui-automation.md](08-ui-automation.md#concurrent-ui-sessions))
 
 ### Playwright-only steps
 

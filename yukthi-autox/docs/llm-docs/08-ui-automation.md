@@ -41,6 +41,54 @@ No external chromedriver binary is required. Optional CLI: `-wd` / `--webdriver`
 
 **Do not** put both `yukthi-autox-ui-playwright` and `yukthi-autox-ui-selenium` on the classpath. For Selenium instead, see [15-module-structure.md](15-module-structure.md).
 
+## Browser pool warmup (embed hosts)
+
+Long-lived hosts that scrape on demand should **warm the browser pool at process startup** so the first request does not pay Playwright/browser launch cost (~tens of seconds). Warmup launches pooled browsers only; it does **not** open a `UiWorkspace` / context.
+
+```java
+import com.yukthitech.autox.AutoxCliArguments;
+import com.yukthitech.autox.common.ContentStream;
+import com.yukthitech.autox.config.ApplicationConfiguration;
+import com.yukthitech.autox.plugin.ui.PlaywrightPlugin;
+import com.yukthitech.autox.plugin.ui.PlaywrightPluginArgs;
+
+// optional: size the pool for expected concurrency before warmup
+System.setProperty("autox.playwright.browserPoolSize", "4");
+
+AutoxCliArguments cli = new AutoxCliArguments();
+cli.setPropertiesFile("./config/app.properties");
+
+ApplicationConfiguration appConfig = ApplicationConfiguration.loadApplicationConfiguration(
+		ContentStream.fromFile(new File("./config/app-configuration.xml")),
+		cli);
+
+PlaywrightPlugin playwrightPlugin = appConfig.getPlugin(PlaywrightPlugin.class);
+playwrightPlugin.initialize(new PlaywrightPluginArgs()); // selects default / -wd driver
+playwrightPlugin.warmup(); // blocks until the active driver's pool is launched
+
+// then accept scrape traffic; each request opens/closes a session (context only)
+```
+
+Notes:
+
+- `PlaywrightPlugin.initialize(...)` also warms the active driver, so CLI/suite runs get incidental warmup on first plugin init.
+- Embed hosts should still call `warmup()` (or `PlaywrightManager.getInstance().warmup(driverConfig)`) explicitly during startup **before** opening the request listener.
+- Set `-Dautox.playwright.browserPoolSize` before warmup so the full pool is created once.
+- Session/`UiWorkspace` close drops only the context; pooled browsers stay up until JVM exit (or `PlaywrightManager.shutdown()`).
+
+## Concurrent UI sessions
+
+When several `AutoxSession` / `AutomationLauncher` executions run UI work in the **same JVM**:
+
+| Setting | Guidance |
+|---------|----------|
+| `-Dautox.playwright.browserPoolSize` | Default `1` shares one warm browser (contexts stay isolated). Increase toward the number of concurrent UI-heavy sessions if launch/queue latency shows up |
+| `action-timeout-millis` | Still applies per action on each session |
+| Suite cleanup | Keep `<s:ui-quit-session/>` — closes the session’s `UiWorkspace` (context), not the pooled browser |
+| Shared app under test | Prefer a static / read-only UI fixture. Avoid concurrent sessions that also mutate the same DB via global `<setup>` |
+
+For a DB-free concurrent UI suite pattern, see [10-running-tests.md](10-running-tests.md#2-multiple-executions-in-one-jvm-concurrent-autoxsessions) and [16-local-process-session.md](16-local-process-session.md#multi-session-in-one-jvm).
+
 ## Locator format
 
 Locators use `type:value` syntax:
@@ -83,6 +131,25 @@ See [reference/ui-locators.md](reference/ui-locators.md) for all types. Prefer t
 <s:ui-assert-visibility locator="id: clickButton1Res"/>
 <s:sleep time="1000"/>
 ```
+
+### Wait for any of several locators (and reuse the winner)
+
+When the same field may appear under different locators (e.g. per user role), wait for **any** candidate and store the first match with `locator-attr`. Later steps use that attribute as the locator:
+
+```xml
+<s:ui-wait-for locator-attr="nameFieldLocator">
+    <locator>id: adminName</locator>
+    <locator>id: userName</locator>
+    <locator>css: input[name='displayName']</locator>
+</s:ui-wait-for>
+
+<!-- attr holds the first locator that became visible, e.g. "id: userName" -->
+<s:ui-set-value locator="attr: nameFieldLocator" value="Jane"/>
+<s:ui-assert-value locator="attr: nameFieldLocator" value="Jane"/>
+```
+
+- Locators are checked in order each poll; the **first** that is visible (or hidden/absent when `hidden="true"`) is written to the attribute.
+- Omit `locator-attr` if you only need the wait and do not care which candidate matched.
 
 ## Form filling
 

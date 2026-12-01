@@ -21,7 +21,7 @@ The file `app-configuration.xml` configures the AutoX runtime: report settings, 
 | `<wrap:data-beans>` | No | Global beans available in all suites |
 | `<wrap:logMonitors>` | No | File/browser log monitors |
 | `<excludedGroups>` | No | Test groups to skip at runtime |
-| `<storage-repository-factory>` | No | Persistence for reports and execution history |
+| `<storage-repository-factory>` | No | Persistence for reports and execution history (omit for concurrent UI-only runs to avoid shared H2 races) |
 
 ## Property injection
 
@@ -72,6 +72,24 @@ Required for `s:ui-*` steps when using the default Playwright UI module (`yukthi
 - Browsers are pooled process-wide (`-Dautox.playwright.browserPoolSize`, default `1`); each session opens an isolated context (`UiWorkspace`).
 - `browser-type`: `chromium` (default), `firefox`, or `webkit`. Optional: `headless`, `channel`, `download-folder`, `extra-arguments`, `slow-mo`. `user-data-dir` is not supported.
 - See [08-ui-automation.md](08-ui-automation.md) for UI steps (including Playwright-only `ui-log-html-snapshot` and `ui-capture-tracing`).
+
+### Slim config for concurrent UI-only runs
+
+When starting **multiple AutoxSession executions** in one JVM for pure UI suites, omit plugins and persistence the suite does not need:
+
+```xml
+<!-- No storage-repository-factory, db-plugin, or mongo-plugin -->
+<wrap:plugins>
+    <playwright-plugin maxSessions="3">
+        <base-url>#{base.url}</base-url>
+        <wrap:drivers>
+            <driver name="autoxChrome" browser-type="chromium" default="true" headless="false"/>
+        </wrap:drivers>
+    </playwright-plugin>
+</wrap:plugins>
+```
+
+Pair with a suite folder that has **no** global SQL `<setup>` (use `-tsf` to point at it). Shared MySQL DDL / H2 storage across concurrent sessions commonly causes unique-constraint and race failures even when UI steps themselves are fine. Details: [10-running-tests.md](10-running-tests.md#2-multiple-executions-in-one-jvm-concurrent-autoxsessions).
 
 ### Selenium (UI) plugin (opt-in)
 

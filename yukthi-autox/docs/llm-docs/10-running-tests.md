@@ -105,6 +105,10 @@ For CLI-only workflows, add logging steps:
 
 ## Parallel execution
 
+AutoX supports two different kinds of parallelism. Do not confuse them.
+
+### 1. Within one suite run (same process, one `AutoxSession`)
+
 Enable at suite or test case level:
 
 ```xml
@@ -113,6 +117,41 @@ Enable at suite or test case level:
 ```
 
 Data provider iterations can also run in parallel with `parallelExecutionEnabled="true"` on the test case.
+
+Pool size for that mode:
+
+```properties
+autox.parallelExecution.poolSize=10
+```
+
+Or `-Dautox.parallelExecution.poolSize=10`. Suite/test workers inherit the parent `AutomationContext` via `AutomationContext.inheritContext`.
+
+### 2. Multiple executions in one JVM (concurrent `AutoxSession`s)
+
+Start more than one full suite run at once — e.g. several threads each calling `AutomationLauncher.main(...)` or `AutoxSession.start(...)`. Each run needs its **own thread** and **isolated resources**.
+
+| Must be unique per concurrent execution | Why |
+|-----------------------------------------|-----|
+| Report folder (`-rf`) | Folder lock via `.autox-report.lock` |
+| Test suite folder / `-tsf` content that mutates shared state | Global `<setup>` DDL on a shared DB races |
+| Mock / debug listen ports | Bind failure if reused |
+| Storage / H2 file paths (if persistence is enabled) | Unique-constraint / lock collisions |
+
+| Safe to share | Notes |
+|---------------|-------|
+| Playwright browser process pool | `-Dautox.playwright.browserPoolSize` (default `1`); each session still gets an isolated `UiWorkspace` context |
+| App properties that only supply URLs / static config | Prefer identical values across sessions |
+| Static HTML under test (local Jetty, etc.) | Read-only app under test is fine |
+
+**Embed / TestNG tip:** set `AutomationLauncher.systemExitEnabled = false` so a completed or failed run throws instead of calling `System.exit` and killing the JVM (and sibling threads).
+
+**UI-only concurrent runs:** use a slim app-config (Playwright only; omit `db-plugin`, `mongo-plugin`, and `<storage-repository-factory>`) and a suite folder **without** global SQL `<setup>`. Example in the AutoX repo:
+
+- Config: `src/test/resources/app-configuration-ui-parallel.xml`
+- Suites: `src/test/resources/new-test-suites/ui-parallel/`
+- Test: `TAutomation#testParallelExecution`
+
+Full isolation rules and a code sketch: [16-local-process-session.md](16-local-process-session.md#multi-session-in-one-jvm). UI pool sizing: [08-ui-automation.md](08-ui-automation.md#concurrent-ui-sessions).
 
 ## Refreshing LLM docs
 

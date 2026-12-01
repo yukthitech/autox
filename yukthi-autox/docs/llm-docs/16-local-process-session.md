@@ -22,16 +22,77 @@ Use AutoX as an in-process library (not only via `AutomationLauncher` CLI). A ho
 
 ## Multi-session in one JVM
 
+Multiple full executions can run concurrently: each on its **own thread**, each as a separate `AutoxSession` (or `AutomationLauncher.main` which starts one). Within-suite `parallelExecutionEnabled` is a different feature — see [10-running-tests.md](10-running-tests.md#parallel-execution).
+
 | Concern | Rule |
 |---------|------|
 | Context | One active context **per thread**; many sessions per process on separate threads/workers |
 | Work directory | Each session gets a UUID subfolder under the configured work-directory base (base is never wiped) |
 | Report folder (`-rf`) | Exclusively locked via `.autox-report.lock`; concurrent sessions need **distinct** paths. Prefer **local disk** — `FileLock` is advisory and unreliable on NFS/SMB |
 | Mock / debug ports | Must be **unique** per session; occupied port → start failure |
-| Persistence / DB | Same storage backend shares keys across sessions — use distinct backends or key namespaces |
+| Persistence / DB | Same storage backend shares keys across sessions — use distinct backends or key namespaces, or **omit** `<storage-repository-factory>` / `db-plugin` when the suite does not need them |
+| Global suite `<setup>` | Loaded once **per session** from that session's suite folder. Concurrent sessions that both run shared-DB DDL (`DROP`/`CREATE`) race — use a DB-free suite folder or idempotent DDL with `ignoreErrors` |
+| Playwright browsers | Process-wide pool (`-Dautox.playwright.browserPoolSize`, default `1`); each session opens an isolated context (`UiWorkspace`). Raise the pool when many sessions need concurrent UI work |
 | App-scoped factories | Annotated prefix parsers, FreeMarker engine, and `AutomationRegistry` are process/classpath shared — avoid conflicting `init` / `reload` / `reset` while sessions run |
-| Event listeners | Prefer `-el` / `--event-listeners` (per session, applied after CLI parse). `-Dautox.eventListeners` still works but is JVM-wide. Same listener class from both sources is registered once |
+| Event listeners | Prefer `-el` / `--event-listeners` (per session, applied after CLI parse). `-Dautox.eventListeners` still works but is JVM-wide. Same listener class from both sources is registered once. Avoid static “last instance” listeners under concurrency |
 | System properties | JVM-wide (including Selenium driver props) — keep identical across concurrent sessions or avoid conflict |
+| `System.exit` | Set `AutomationLauncher.systemExitEnabled = false` in embed/tests so one finished run does not kill sibling sessions |
+
+### Example — two concurrent suite runs
+
+```java
+AutomationLauncher.systemExitEnabled = false;
+
+CountDownLatch latch = new CountDownLatch(2);
+AtomicReference<Throwable> error1 = new AtomicReference<>();
+AtomicReference<Throwable> error2 = new AtomicReference<>();
+
+new Thread(() -> {
+    try {
+        AutomationLauncher.main(new String[] {
+            "./src/test/resources/app-configuration-ui-parallel.xml",
+            "-tsf", "./src/test/resources/new-test-suites/ui-parallel",
+            "-rf", "./output/parallel/1",
+            "-prop", "./src/test/resources/app.properties",
+            "-ts", "ui-parallel-test-suites",
+            "--report-opening-disabled", "true"
+        });
+    } catch (Throwable ex) {
+        error1.set(ex);
+    } finally {
+        latch.countDown();
+    }
+}, "Parallel 1").start();
+
+new Thread(() -> {
+    try {
+        AutomationLauncher.main(new String[] {
+            "./src/test/resources/app-configuration-ui-parallel.xml",
+            "-tsf", "./src/test/resources/new-test-suites/ui-parallel",
+            "-rf", "./output/parallel/2",   // distinct report folder
+            "-prop", "./src/test/resources/app.properties",
+            "-ts", "ui-parallel-test-suites",
+            "--report-opening-disabled", "true"
+        });
+    } catch (Throwable ex) {
+        error2.set(ex);
+    } finally {
+        latch.countDown();
+    }
+}, "Parallel 2").start();
+
+latch.await();
+// assert error1 / error2 are null; read each folder's test-results.json
+```
+
+**UI-only pattern (recommended for concurrent AutoxSession smoke):**
+
+1. Slim app-config with only `<playwright-plugin>` (no DB / mongo / storage) — e.g. `app-configuration-ui-parallel.xml`.
+2. Dedicated suite folder with pure UI cases and **no** global SQL `<setup>` — e.g. `new-test-suites/ui-parallel/`.
+3. Distinct `-rf` per concurrent thread.
+4. Optionally raise `-Dautox.playwright.browserPoolSize` above `1` if sessions contend on a single browser.
+
+Interactive multi-session is the same isolation model: one `startInteractive` per thread/worker, distinct `-rf` when reporting is enabled.
 
 ## Reports (interactive)
 
@@ -448,3 +509,4 @@ In the AutoX repo:
 
 - `TAutoxSession` — `startInteractive`, child-thread UI/snapshot/`runFunction`, Default rejects interactive APIs
 - `TAutoxDebugSession` — in-process pause/resume and `evalWhilePaused`
+- `TAutomation#testParallelExecution` — two concurrent `AutomationLauncher.main` runs against `ui-parallel-test-suites` / `app-configuration-ui-parallel.xml`

@@ -44,6 +44,8 @@ Test suite XML files are the root artifact for AutoX automation. They are parsed
 
 Only one global `<setup>` and one global `<cleanup>` are allowed across all XML files in the test suite folder.
 
+**Concurrent AutoxSession note:** each session loads and runs that folder’s global `<setup>` independently. If setup mutates a **shared** database (`DROP`/`CREATE`/`INSERT`), concurrent sessions race. Prefer a dedicated suite folder without DB setup for multi-execution UI runs, or make DDL idempotent (`ignoreErrors="true"`, `IF NOT EXISTS`). See [10-running-tests.md](10-running-tests.md#2-multiple-executions-in-one-jvm-concurrent-autoxsessions).
+
 ## Execution order
 
 1. **Global setup** — from the single `<setup>` element

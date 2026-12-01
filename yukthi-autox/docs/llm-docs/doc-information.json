@@ -12277,6 +12277,18 @@
       "validValues" : null,
       "documentation" : null
     }, {
+      "name" : "locatorAttr",
+      "nameWithHyphens" : "locator-attr",
+      "description" : "Optional. Name of the context attribute to set with the first locator that matched (became visible, or became hidden/absent when hidden=true). Useful when several candidate locators are waited for and later steps should use the one that appeared.",
+      "mandatory" : false,
+      "type" : "java.lang.String",
+      "sourceType" : "NONE",
+      "attrName" : true,
+      "defaultValue" : "",
+      "attributable" : true,
+      "validValues" : null,
+      "documentation" : null
+    }, {
       "name" : "locators",
       "nameWithHyphens" : "locators",
       "description" : "Locator(s) of the element to be waited for",

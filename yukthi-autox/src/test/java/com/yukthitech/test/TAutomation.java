@@ -50,7 +50,7 @@ public class TAutomation extends BaseTestCases
 		AutomationLauncher.main(new String[] {"./src/test/resources/app-configuration.xml", 
 				"-rf", reportFolder, 
 				"-prop", "./src/test/resources/app.properties", 
-				"-ts", "ui-test-suites"
+				//"-ts", "ui-test-suites"
 				//"-tc", "mongoQueryWithObj"
 				//"-list", "com.yukthitech.autox.event.DemoModeAutomationListener"
 			});

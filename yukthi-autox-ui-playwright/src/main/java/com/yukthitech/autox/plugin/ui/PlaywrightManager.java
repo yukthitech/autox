@@ -66,6 +66,27 @@ public final class PlaywrightManager
 	}
 
 	/**
+	 * Eagerly creates (or reuses) the browser pool for the given driver launch fingerprint.
+	 * Does not open a {@link UiWorkspace} / browser context. Safe to call multiple times and
+	 * concurrently with {@link #openWorkspace}.
+	 *
+	 * @param driverConfig driver whose {@link LaunchSpec} pool should be warmed
+	 */
+	public void warmup(PlaywrightDriverConfig driverConfig)
+	{
+		ensureOpen();
+
+		if(driverConfig == null)
+		{
+			throw new InvalidArgumentException("Driver config cannot be null");
+		}
+
+		LaunchSpec launchSpec = LaunchSpec.fromDriverConfig(driverConfig);
+		pools.computeIfAbsent(launchSpec, spec -> new BrowserPool(spec, resolvePoolSize()));
+		logger.info("Playwright browser pool warmed for {}", launchSpec);
+	}
+
+	/**
 	 * Opens a new isolated {@link UiWorkspace} on a round-robin browser from the pool.
 	 */
 	public UiWorkspace openWorkspace(PlaywrightDriverConfig driverConfig, double actionTimeoutMillis,
@@ -82,6 +103,23 @@ public final class PlaywrightManager
 		BrowserPool pool = pools.computeIfAbsent(launchSpec, spec -> new BrowserPool(spec, resolvePoolSize()));
 		PlaywrightBrowser browser = pool.next();
 		return new UiWorkspace(browser, driverConfig.isHeadless(), actionTimeoutMillis, defaultPage);
+	}
+
+	/**
+	 * Package-visible for tests: pool identity for {@code launchSpec}, or {@code null}.
+	 */
+	Object getPoolIdentity(LaunchSpec launchSpec)
+	{
+		return pools.get(launchSpec);
+	}
+
+	/**
+	 * Package-visible for tests: number of browsers in the pool for {@code launchSpec}, or {@code 0}.
+	 */
+	int getPoolSize(LaunchSpec launchSpec)
+	{
+		BrowserPool pool = pools.get(launchSpec);
+		return pool == null ? 0 : pool.size();
 	}
 
 	public synchronized void shutdown()
@@ -142,10 +180,23 @@ public final class PlaywrightManager
 		{
 			logger.info("Creating Playwright browser pool size={} for {}", size, launchSpec);
 
-			for(int i = 0; i < size; i++)
+			try
 			{
-				browsers.add(new PlaywrightBrowser(launchSpec));
+				for(int i = 0; i < size; i++)
+				{
+					browsers.add(new PlaywrightBrowser(launchSpec));
+				}
+			}catch(RuntimeException ex)
+			{
+				// roll back any browsers already launched so a failed pool create leaves none orphaned
+				close();
+				throw ex;
 			}
+		}
+
+		int size()
+		{
+			return browsers.size();
 		}
 
 		PlaywrightBrowser next()

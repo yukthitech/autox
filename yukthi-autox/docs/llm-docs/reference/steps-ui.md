@@ -588,10 +588,13 @@ Auto-generated reference for `Group.Ui` steps. Use step tags with the `s:` names
 - `driver-name` — Name of the driver to be used for the step. Defaults to default driver. Type: `java.lang.String`
 - `hidden` — If true, this step waits for element with specified locator gets removed or hidden.
 Default: false Type: `java.lang.String`
+- `locator-attr` — Optional. Name of the context attribute to set with the first locator that matched (became visible, or became hidden/absent when `hidden=true`). Useful when several candidate locators are waited for and later steps should use the one that appeared. Type: `java.lang.String`
 - `locators` (mandatory) — Locator(s) of the element to be waited for Type: `java.util.List<java.lang.String>`
 - `parent-element` — Parent element (Ui-element or ui-locator or attr-name of parent ui-element) under which current operation should be performed. If not specified, fetches globally. Type: `java.lang.Object`
 - `retry-count` — Number of retries to happen. Default: 5 Type: `int`
 - `retry-time-gap-millis` — Time gap between retries. Default: 1000 Type: `int`
+
+Usage pattern (pick first visible among candidates): see [08-ui-automation.md](../08-ui-automation.md#wait-for-any-of-several-locators-and-reuse-the-winner).
 
 ### s:ui-wait-for-conditions
 

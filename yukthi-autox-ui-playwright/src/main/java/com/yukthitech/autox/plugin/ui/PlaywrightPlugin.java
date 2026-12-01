@@ -207,6 +207,42 @@ public class PlaywrightPlugin extends AbstractPlugin<PlaywrightPluginArgs, Playw
 		
 		//sessions are not cached (each session owns isolated workspaces on pooled shared browsers), 
 		// so super.initialize() (which creates session cache) is intentionally not called
+		
+		// launch the active driver's browser pool so first UI use is not a cold start
+		warmup();
+	}
+
+	/**
+	 * Warms the browser pool for the active/default driver (from {@link #initialize} or the
+	 * configured default). Does not open a workspace/context. Idempotent.
+	 */
+	public void warmup()
+	{
+		String driverName = defaultDriverName;
+
+		if(StringUtils.isBlank(driverName))
+		{
+			driverName = findDefaultDriverName();
+		}
+
+		if(StringUtils.isBlank(driverName))
+		{
+			throw new InvalidStateException("No driver is configured to warm up");
+		}
+
+		warmup(driverName);
+	}
+
+	/**
+	 * Warms the browser pool for the named driver. Does not open a workspace/context. Idempotent.
+	 *
+	 * @param driverName configured driver name
+	 */
+	public void warmup(String driverName)
+	{
+		PlaywrightDriverConfig driverConfig = getDriverConfig(driverName);
+		logger.info("Warming Playwright browser pool for driver: {}", driverName);
+		PlaywrightManager.getInstance().warmup(driverConfig);
 	}
 	
 	@Override

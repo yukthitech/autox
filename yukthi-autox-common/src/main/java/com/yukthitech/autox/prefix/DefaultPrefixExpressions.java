@@ -41,7 +41,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import com.yukthitech.autox.common.AutomationUtils;
 import com.yukthitech.autox.common.FreeMarkerMethodManager;
-import com.yukthitech.autox.common.IAutomationConstants;
 import com.yukthitech.autox.common.JsonExprProcessor;
 import com.yukthitech.autox.common.PropertyAccessor;
 import com.yukthitech.autox.common.ResourceNotFoundException;

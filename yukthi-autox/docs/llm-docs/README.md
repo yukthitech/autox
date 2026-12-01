@@ -20,15 +20,15 @@ This folder contains documentation for LLMs (Cursor, Claude, etc.) to author Aut
 | [05-data-providers.md](05-data-providers.md) | List, default, dynamic, and range data providers |
 | [06-expressions.md](06-expressions.md) | Prefix expressions, custom prefixes (`c:`), FreeMarker, resource types |
 | [07-rest-automation.md](07-rest-automation.md) | REST API test patterns (`Group.Rest_Api`) |
-| [08-ui-automation.md](08-ui-automation.md) | Playwright UI tests, frames, `extractHtmlSkeleton()`, tracing/MHTML, `waitForSmartNetworkIdle()` / `startNetworkMonitor()` / `startTracing()`, shared browser pool (`Group.Ui`) |
+| [08-ui-automation.md](08-ui-automation.md) | Playwright UI tests, frames, tracing/MHTML, network wait/monitor, shared browser pool, concurrent UI sessions (`Group.Ui`) |
 | [09-functions-and-reuse.md](09-functions-and-reuse.md) | Reusable functions, beans, data-beans |
-| [10-running-tests.md](10-running-tests.md) | CLI arguments, filtering, reports |
+| [10-running-tests.md](10-running-tests.md) | CLI arguments, filtering, reports, within-suite parallel vs multiple JVM executions |
 | [11-language-steps.md](11-language-steps.md) | Loops, if/else, try/catch (`Group.Lang`) |
 | [12-sql-automation.md](12-sql-automation.md) | SQL/DDL/DML steps (`Group.Rdbms`) |
 | [13-mongo-automation.md](13-mongo-automation.md) | MongoDB steps (`Group.Mongodb`) |
 | [14-mock-server.md](14-mock-server.md) | HTTP mock server (`Group.Mock`) |
 | [15-module-structure.md](15-module-structure.md) | Maven modules, Playwright vs Selenium, consumer dependency choices |
-| [16-local-process-session.md](16-local-process-session.md) | Embed AutoX in-process: `AutoxSession` / `AutoxDebugSession`, functions, steps, debug ops, screenshot, dumps |
+| [16-local-process-session.md](16-local-process-session.md) | Embed AutoX in-process: `AutoxSession` / `AutoxDebugSession`, concurrent sessions, isolation, debug ops |
 
 ## Reference index (auto-generated)
 

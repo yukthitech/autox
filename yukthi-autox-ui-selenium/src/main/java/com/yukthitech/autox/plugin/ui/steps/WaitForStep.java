@@ -17,6 +17,9 @@ package com.yukthitech.autox.plugin.ui.steps;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.apache.commons.lang3.StringUtils;
 
 import com.yukthitech.autox.Executable;
 import com.yukthitech.autox.Group;
@@ -50,7 +53,14 @@ public class WaitForStep extends AbstractParentUiStep
 	 */
 	@Param(description = "If true, this step waits for element with specified locator gets removed or hidden.\nDefault: false", required = false)
 	private String hidden = "false";
-	
+
+	/**
+	 * Context attribute that receives the first locator that satisfied the wait condition.
+	 */
+	@Param(description = "Optional. Name of the context attribute to set with the first locator that matched "
+			+ "(became visible, or became hidden/absent when hidden=true). Useful when several candidate locators "
+			+ "are waited for and later steps should use the one that appeared.", required = false, attrName = true)
+	private String locatorAttr;
 	
 	/**
 	 * Number of retries to happen. Default: 5
@@ -85,13 +95,26 @@ public class WaitForStep extends AbstractParentUiStep
 	}
 
 	/**
-	 * Simulates the click event on the specified button.
+	 * Sets the context attribute name that receives the matched locator.
+	 *
+	 * @param locatorAttr attribute name
+	 */
+	public void setLocatorAttr(String locatorAttr)
+	{
+		this.locatorAttr = locatorAttr;
+	}
+
+	/**
+	 * Waits for the locators to become visible/hidden.
 	 * @param context Current automation context 
 	 */
 	@Override
 	public void execute(AutomationContext context, IExecutionLogger exeLogger)
 	{
-		exeLogger.debug("Waiting for element '{}' to become {}", locators, "true".equals(hidden) ? "Invisible" : "Visible");
+		boolean expectVisible = !"true".equals(hidden);
+		exeLogger.debug("Waiting for element '{}' to become {}", locators, expectVisible ? "Visible" : "Invisible");
+
+		AtomicReference<String> matchedLocator = new AtomicReference<>();
 		
 		try
 		{
@@ -99,8 +122,9 @@ public class WaitForStep extends AbstractParentUiStep
 			{
 				for(String locator : this.locators)
 				{
-					if(UiAutomationUtils.isElementAvailable(driverName, parentElement, locator, !"true".equals(hidden), exeLogger))
+					if(UiAutomationUtils.isElementAvailable(driverName, parentElement, locator, expectVisible, exeLogger))
 					{
+						matchedLocator.set(locator);
 						return true;
 					}
 				}
@@ -111,8 +135,14 @@ public class WaitForStep extends AbstractParentUiStep
 			
 		} catch(InvalidStateException ex)
 		{
-			//exeLogger.error(ex, ex.getMessage());
 			throw new TestCaseFailedException(this, ex.getMessage(), ex);
+		}
+
+		if(StringUtils.isNotBlank(locatorAttr))
+		{
+			String locator = matchedLocator.get();
+			exeLogger.debug("Setting matched locator '{}' on context attribute: {}", locator, locatorAttr);
+			context.setAttribute(locatorAttr, locator);
 		}
 	}
 
@@ -162,6 +192,7 @@ public class WaitForStep extends AbstractParentUiStep
 
 		builder.append("Locators: ").append(locators);
 		builder.append(",").append("Hidden: ").append(hidden);
+		builder.append(",").append("Locator Attr: ").append(locatorAttr);
 		builder.append(",").append("Retry Count: ").append(retryCount);
 		builder.append(",").append("Retry Gap: ").append(retryTimeGapMillis);
 
