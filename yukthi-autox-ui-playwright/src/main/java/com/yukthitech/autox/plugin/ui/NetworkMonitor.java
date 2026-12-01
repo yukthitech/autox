@@ -142,6 +142,8 @@ public class NetworkMonitor implements AutoCloseable
 		}
 	}
 
+	private final PlaywrightBrowser browser;
+
 	private final BrowserContext browserContext;
 
 	private final Map<Request, NetworkCall> callsByRequest = new ConcurrentHashMap<>();
@@ -164,13 +166,18 @@ public class NetworkMonitor implements AutoCloseable
 
 	private final Consumer<Request> requestFailedListener = this::onRequestFailed;
 
-	NetworkMonitor(BrowserContext browserContext)
+	NetworkMonitor(PlaywrightBrowser browser, BrowserContext browserContext)
 	{
+		this.browser = browser;
 		this.browserContext = browserContext;
-		browserContext.onRequest(requestListener);
-		browserContext.onResponse(responseListener);
-		browserContext.onRequestFinished(requestFinishedListener);
-		browserContext.onRequestFailed(requestFailedListener);
+
+		browser.execute(() ->
+		{
+			browserContext.onRequest(requestListener);
+			browserContext.onResponse(responseListener);
+			browserContext.onRequestFinished(requestFinishedListener);
+			browserContext.onRequestFailed(requestFailedListener);
+		});
 	}
 
 	private void onRequest(Request request)
@@ -286,10 +293,13 @@ public class NetworkMonitor implements AutoCloseable
 
 		try
 		{
-			browserContext.offRequest(requestListener);
-			browserContext.offResponse(responseListener);
-			browserContext.offRequestFinished(requestFinishedListener);
-			browserContext.offRequestFailed(requestFailedListener);
+			browser.execute(() ->
+			{
+				browserContext.offRequest(requestListener);
+				browserContext.offResponse(responseListener);
+				browserContext.offRequestFinished(requestFinishedListener);
+				browserContext.offRequestFailed(requestFailedListener);
+			});
 		}catch(Exception ex)
 		{
 			// context may already be closed

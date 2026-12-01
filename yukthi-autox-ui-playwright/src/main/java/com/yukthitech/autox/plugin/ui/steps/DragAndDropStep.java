@@ -15,7 +15,6 @@
  */
 package com.yukthitech.autox.plugin.ui.steps;
 
-import com.microsoft.playwright.Page;
 import com.microsoft.playwright.PlaywrightException;
 import com.yukthitech.autox.Executable;
 import com.yukthitech.autox.Group;
@@ -24,6 +23,7 @@ import com.yukthitech.autox.context.AutomationContext;
 import com.yukthitech.autox.exec.report.IExecutionLogger;
 import com.yukthitech.autox.plugin.ui.PlaywrightPlugin;
 import com.yukthitech.autox.plugin.ui.PlaywrightPluginSession;
+import com.yukthitech.autox.plugin.ui.UiWorkspace;
 import com.yukthitech.autox.plugin.ui.common.UiAutomationUtils;
 import com.yukthitech.autox.plugin.ui.common.UiElement;
 import com.yukthitech.autox.test.TestCaseFailedException;
@@ -97,12 +97,12 @@ public class DragAndDropStep extends AbstractParentUiStep
 				logger.debug("Drag using drag-to failed, trying to drag using mouse actions. Error: {}", "" + ex);
 				
 				PlaywrightPluginSession session = AutomationContext.getInstance().getExecutionContextManager().getPluginSession(PlaywrightPlugin.class);
-				Page page = session.getPage(driverName);
+				UiWorkspace workspace = session.ui(driverName);
 				
 				sourceElement.hover();
-				page.mouse().down();
+				workspace.mouseDown();
 				destinationElement.hover();
-				page.mouse().up();
+				workspace.mouseUp();
 			}
 		} catch(PlaywrightException e)
 		{

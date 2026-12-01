@@ -7,13 +7,20 @@ UI tests use `s:ui-*` steps with the **`playwright-plugin`** configured in `app-
 ## Prerequisites
 
 ```xml
-<playwright-plugin maxSessions="3">
+<playwright-plugin action-timeout-millis="3000">
     <base-url>#{base.url}</base-url>
     <wrap:drivers>
         <driver name="autoxChrome" browser-type="chromium" default="true" headless="false"/>
     </wrap:drivers>
 </playwright-plugin>
 ```
+
+Plugin attributes:
+
+| Attribute | Description |
+|-----------|-------------|
+| `action-timeout-millis` | Cap for Playwright actions (click, fill, …). Default `3000`. Must be `> 0` |
+| `base-url` | Required; prepended to relative `ui-goto-page` URIs |
 
 Driver attributes:
 
@@ -24,10 +31,11 @@ Driver attributes:
 | `default` | Use as the default driver when unset |
 | `headless` | Launch headless (default `false`) |
 | `channel` | Chromium channel (`chrome`, `msedge`, …) |
-| `user-data-dir` | Persistent profile directory |
 | `download-folder` | Expected download directory |
 | `extra-arguments` | Comma-separated browser args |
 | `slow-mo` | Slow down actions by N milliseconds |
+
+Browsers are pooled process-wide (`-Dautox.playwright.browserPoolSize`, default `1`) and reused across sessions. Each driver session opens an isolated browser context (`UiWorkspace`) and closes only that context. `user-data-dir` is **not** supported.
 
 No external chromedriver binary is required. Optional CLI: `-wd` / `--webdriver` to select a named driver.
 
@@ -260,32 +268,9 @@ Open a tracing zip with the [Playwright Trace Viewer](https://playwright.dev/doc
 | `s:ui-log-html-snapshot` | Save current page as MHTML in the log (`name`, optional `message`, `level`) |
 | `s:ui-capture-tracing` | Wrap child steps; write a Playwright `.zip` trace to the log (`name`) |
 
-## Wait for network idle (Java API)
-
-After clicks or other actions that load a new page or content, wait for the active page's network to settle with `PlaywrightPluginSession.waitForNetworkIdle(timeoutMillis)` — not an XML step.
-
-Uses Playwright `page.waitForLoadState(LoadState.NETWORKIDLE)`. Returns `true` when the network becomes idle within the timeout; returns `false` on timeout (does not throw).
-
-```java
-PlaywrightPluginSession ui = AutomationContext.getInstance()
-		.getExecutionContextManager()
-		.getPluginSession(PlaywrightPlugin.class);
-
-// e.g. after a click / navigation that loads new content
-boolean idle = ui.waitForNetworkIdle(15_000);
-if(!idle)
-{
-	// timed out — decide whether to continue, retry, or fail
-}
-```
-
-Prefer this over a manual poll loop when you only need to wait for quiet network before the next assertion or action. For pages with background polling APIs that never go fully idle, use `waitForSmartNetworkIdle(...)` below. For inspecting request/response traffic, use `startNetworkMonitor()` further below.
-
-In-process / host embedding: call only from an **execution thread** — see [16-local-process-session.md](16-local-process-session.md).
-
 ## Smart wait for network idle (ignore polling APIs)
 
-When a page keeps background polling APIs alive, Playwright `NETWORKIDLE` never settles. Use `PlaywrightPluginSession.waitForSmartNetworkIdle(timeoutMillis, recordTimeoutMillis, ignoredPollingApiPatterns)` — not an XML step.
+After clicks or navigations, wait for meaningful API traffic to settle with `PlaywrightPluginSession.waitForSmartNetworkIdle(...)` — not an XML step. This is the supported network-idle wait (plain `waitForNetworkIdle` was removed). Long waiting is poll-based on the caller thread so a shared browser thread is not blocked.
 
 It tracks only `xhr` / `fetch` on the active page’s browser context, ignores known polling URLs, waits until non-polling API traffic is quiet (~500 ms), and discovers unknown polling URLs that start after a record cutoff.
 
@@ -339,13 +324,11 @@ Set<String> newPolling = ui.waitForSmartNetworkIdle(
 // feed them into ignoredPollingApiPatterns on later waits if they are confirmed pollers
 ```
 
-Prefer `waitForNetworkIdle(timeoutMillis)` when the page has no continuous polling. Prefer this smart wait when known pollers would otherwise block `NETWORKIDLE`.
-
 In-process / host embedding: call only from an **execution thread** — see [16-local-process-session.md](16-local-process-session.md).
 
 ## Network monitor (Java API)
 
-For lightweight **network-only** capture (APIs during a click/navigation), use `PlaywrightPluginSession.startNetworkMonitor()` — not an XML step. Prefer this over `s:ui-capture-tracing` when you only need request/response analysis, not a full Trace Viewer zip. For a simple idle wait after an action, prefer `waitForNetworkIdle(timeoutMillis)` above; for idle with polling APIs, prefer `waitForSmartNetworkIdle(...)`.
+For lightweight **network-only** capture (APIs during a click/navigation), use `PlaywrightPluginSession.startNetworkMonitor()` — not an XML step. Prefer this over `s:ui-capture-tracing` when you only need request/response analysis, not a full Trace Viewer zip. For idle waits after an action, prefer `waitForSmartNetworkIdle(...)`.
 
 Listeners are registered on the **browser context** (all pages/tabs of that driver).
 
@@ -357,7 +340,7 @@ PlaywrightPluginSession ui = AutomationContext.getInstance()
 try(NetworkMonitor monitor = ui.startNetworkMonitor()) // or startNetworkMonitor(driverName)
 {
 	// perform UI action (click, navigate, nested steps, etc.)
-	ui.waitForNetworkIdle(15_000);
+	ui.waitForSmartNetworkIdle(15_000, 3_000, Set.of());
 
 	System.out.println("requests=" + monitor.getRequestCount()
 			+ " responses=" + monitor.getResponseCount()

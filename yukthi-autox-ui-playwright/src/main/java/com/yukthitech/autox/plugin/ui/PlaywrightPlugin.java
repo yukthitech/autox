@@ -61,6 +61,13 @@ public class PlaywrightPlugin extends AbstractPlugin<PlaywrightPluginArgs, Playw
 	@Param(description = "Base url to be used for ui automation", required = true)
 	private String baseUrl;
 	
+	/**
+	 * Timeout in millis used for playwright actions like click, fill, etc. This is intentionally smaller than
+	 * playwright default (30 sec), as the callers (steps) have their own retry mechanism.
+	 */
+	@Param(description = "Timeout in millis used for playwright actions like click, fill, etc. Must be greater than zero. Default: 1000", required = false, defaultValue = "1000")
+	private double actionTimeoutMillis = 1000;
+	
 	/* (non-Javadoc)
 	 * @see com.yukthitech.autox.config.IPlugin#getArgumentBeanType()
 	 */
@@ -145,6 +152,31 @@ public class PlaywrightPlugin extends AbstractPlugin<PlaywrightPluginArgs, Playw
 		return defaultDriverName;
 	}
 	
+	/**
+	 * Sets the timeout in millis used for playwright actions.
+	 *
+	 * @param actionTimeoutMillis timeout in millis, should be greater than zero
+	 */
+	public void setActionTimeoutMillis(double actionTimeoutMillis)
+	{
+		if(actionTimeoutMillis <= 0)
+		{
+			throw new InvalidArgumentException("actionTimeoutMillis must be greater than zero: {}", actionTimeoutMillis);
+		}
+		
+		this.actionTimeoutMillis = actionTimeoutMillis;
+	}
+	
+	/**
+	 * Gets the timeout in millis used for playwright actions.
+	 *
+	 * @return action timeout in millis
+	 */
+	public double getActionTimeoutMillis()
+	{
+		return actionTimeoutMillis;
+	}
+	
 	/* (non-Javadoc)
 	 * @see com.yukthitech.automation.config.IConfiguration#initialize(com.yukthitech.automation.AutomationContext, java.lang.Object)
 	 */
@@ -173,13 +205,32 @@ public class PlaywrightPlugin extends AbstractPlugin<PlaywrightPluginArgs, Playw
 		
 		defaultDriverName = driverName;
 		
-		super.initialize(args);
+		//sessions are not cached (each session owns isolated workspaces on pooled shared browsers), 
+		// so super.initialize() (which creates session cache) is intentionally not called
 	}
 	
 	@Override
 	protected PlaywrightPluginSession createSession()
 	{
 		return new PlaywrightPluginSession(this, defaultDriverName);
+	}
+	
+	@Override
+	public PlaywrightPluginSession newSession()
+	{
+		return createSession();
+	}
+	
+	@Override
+	public void releaseSession(PlaywrightPluginSession session)
+	{
+		session.close();
+	}
+	
+	@Override
+	public void close()
+	{
+		//sessions are not cached, and shared browsers are owned by PlaywrightManager
 	}
 	
 	/* (non-Javadoc)
@@ -196,6 +247,11 @@ public class PlaywrightPlugin extends AbstractPlugin<PlaywrightPluginArgs, Playw
 		if(StringUtils.isBlank(baseUrl))
 		{
 			throw new ValidateException("No base url is specified.");
+		}
+		
+		if(actionTimeoutMillis <= 0)
+		{
+			throw new ValidateException("actionTimeoutMillis must be greater than zero: " + actionTimeoutMillis);
 		}
 	}
 }

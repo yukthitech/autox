@@ -79,6 +79,19 @@ public class AutomationLauncher
 	}
 	
 	/**
+	 * Exits the JVM when {@link #systemExitEnabled} is true; otherwise throws so embed/tests can recover.
+	 */
+	private static void exitOrThrow(int code, String message)
+	{
+		if(systemExitEnabled)
+		{
+			System.exit(code);
+		}
+		
+		throw new InvalidStateException(message != null ? message : ("Automation aborted with code " + code));
+	}
+	
+	/**
 	 * Initializes the configurations required by current context.
 	 * @param context context whose configurations needs to be initialized
 	 * @param extendedCommandLineArgs Extended command line arguments
@@ -109,14 +122,14 @@ public class AutomationLauncher
 			System.err.println(commandLineOptions.fetchHelpInfo(COMMAND_SYNTAX));
 			
 			automationEventManager().onAppError(AutomationEventType.AUTOMATION_ERR_INVALID_CMD_ARG, e.getMessage());
-			System.exit(-1);
+			exitOrThrow(-1, e.getMessage());
 		} catch(Exception ex)
 		{
 			ex.printStackTrace();
 			System.err.println(commandLineOptions.fetchHelpInfo(COMMAND_SYNTAX));
 			
 			automationEventManager().onAppError(AutomationEventType.AUTOMATION_ERR_INVALID_CMD_ARG, ex.getMessage());
-			System.exit(-1);
+			exitOrThrow(-1, ex.getMessage());
 		}
 	}
 	
@@ -147,7 +160,7 @@ public class AutomationLauncher
 			{
 				eventManager.onAppError(AutomationEventType.AUTOMATION_ERR_INVALID_CMD_ARG, ex.getMessage());
 			}
-			System.exit(-1);
+			exitOrThrow(-1, ex.getMessage());
 		}catch(Exception ex)
 		{
 			ex.printStackTrace();
@@ -159,7 +172,7 @@ public class AutomationLauncher
 			{
 				eventManager.onAppError(AutomationEventType.AUTOMATION_ERR_INVALID_CMD_ARG, ex.getMessage());
 			}
-			System.exit(-1);
+			exitOrThrow(-1, ex.getMessage());
 		}
 		
 		if(basicArguments != null && StringUtils.isNotBlank(basicArguments.getExecutionSuite()))
@@ -217,7 +230,7 @@ public class AutomationLauncher
 			System.err.println(commandLineOptions.fetchHelpInfo(COMMAND_SYNTAX));
 			
 			eventManager.onAppError(AutomationEventType.AUTOMATION_ERR_INVALID_CMD_ARG, "Invalid number of arguments specified");
-			System.exit(-1);
+			exitOrThrow(-1, "Invalid number of arguments specified");
 		}
 
 		File appConfigurationFile = new File(args[0]);
@@ -228,7 +241,7 @@ public class AutomationLauncher
 			System.err.println(commandLineOptions.fetchHelpInfo(COMMAND_SYNTAX));
 			
 			eventManager.onAppError(AutomationEventType.AUTOMATION_ERR_INVALID_CONFIG, "Invalid application configuration file - %s", appConfigurationFile);
-			System.exit(-1);
+			exitOrThrow(-1, "Invalid application configuration file - " + appConfigurationFile);
 		}
 		
 		//initialize the configurations
@@ -269,7 +282,7 @@ public class AutomationLauncher
 						
 						automationEventManager().onAppError(AutomationEventType.AUTOMATION_ERR_INVALID_CMD_ARG, 
 								"Invalid execution suite specified: %s", context.getBasicArguments().getExecutionSuite());
-						System.exit(-1);
+						exitOrThrow(-1, "Invalid execution suite specified: " + context.getBasicArguments().getExecutionSuite());
 					}
 				
 					exeSuite = new ExecutionSuite();
@@ -286,7 +299,7 @@ public class AutomationLauncher
 					
 					automationEventManager().onAppError(AutomationEventType.AUTOMATION_ERR_INVALID_CMD_ARG, 
 							"Encountered invalid configuration in execution suite: %s", context.getBasicArguments().getExecutionSuite());
-					System.exit(-1);
+					exitOrThrow(-1, ex.getMessage());
 				}
 				
 				logger.debug("Limiting execution to execution-suite: {}", exeSuite.getName());
@@ -391,7 +404,7 @@ public class AutomationLauncher
 		if(function == null)
 		{
 			System.err.println("No function found with specified name: " + functionName);
-			System.exit(-1);
+			exitOrThrow(-1, "No function found with specified name: " + functionName);
 		}
 		
 		FunctionExecutor executor = new FunctionExecutor(function);

@@ -1,0 +1,24 @@
+<app xmlns:ccg="http://xmlbeanparser.yukthitech.com/reserved" xmlns:wrap="http://xmlbeanparser.yukthitech.com/wrap">
+	<report-name>UI Parallel Automation Test</report-name>
+	
+	<dateFomat>dd-MMM-yyyy</dateFomat>
+
+	<!-- Overridden at runtime via -tsf for new-test-suites/ui-parallel -->
+	<testSuiteFolder>./src/test/resources/new-test-suites/ui-parallel</testSuiteFolder>
+
+	<!--
+		No storage / db / mongo plugins — avoids shared MySQL DDL races and H2 unique-constraint
+		collisions when multiple AutoxSession instances run in the same JVM.
+	-->
+	<wrap:plugins>
+		<playwright-plugin maxSessions="3">
+			<base-url>#{base.url}</base-url>
+			
+			<wrap:drivers>
+				<driver name="autoxChrome" browser-type="chromium" default="true" headless="false"/>
+			</wrap:drivers>
+		</playwright-plugin>
+	</wrap:plugins>
+
+	 <excludedGroups>download</excludedGroups>
+</app>

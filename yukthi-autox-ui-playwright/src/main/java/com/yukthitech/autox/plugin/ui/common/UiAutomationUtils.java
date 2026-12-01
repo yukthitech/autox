@@ -33,6 +33,7 @@ import com.yukthitech.autox.context.AutomationContext;
 import com.yukthitech.autox.exec.report.IExecutionLogger;
 import com.yukthitech.autox.plugin.ui.PlaywrightPlugin;
 import com.yukthitech.autox.plugin.ui.PlaywrightPluginSession;
+import com.yukthitech.autox.plugin.ui.UiWorkspace;
 import com.yukthitech.autox.prefix.PrefixEpression;
 import com.yukthitech.autox.prefix.PrefixExpressionFactory;
 import com.yukthitech.autox.test.CustomExpressionFailedException;
@@ -437,25 +438,23 @@ public class UiAutomationUtils
 		String selector = getSelector(locator);
 		logger.trace("For locator '{}' using selector - {}", locator, selector);
 
-		Locator targetLocator = null;
+		PlaywrightPluginSession session = AutomationContext.getInstance().getExecutionContextManager().getPluginSession(PlaywrightPlugin.class);
+		UiWorkspace workspace = session.ui(driverName);
 
-		if(parent != null)
+		List<UiElement> result = workspace.execute(() ->
 		{
-			targetLocator = parent.getLocator().locator(selector);
-		}
-		else
-		{
-			PlaywrightPluginSession session = AutomationContext.getInstance().getExecutionContextManager().getPluginSession(PlaywrightPlugin.class);
-			targetLocator = session.newLocator(driverName, selector);
-		}
+			Locator targetLocator = (parent != null) ? parent.getLocator().locator(selector) : workspace.newLocator(selector);
 
-		int count = targetLocator.count();
-		List<UiElement> result = new ArrayList<>(count);
+			int count = targetLocator.count();
+			List<UiElement> elements = new ArrayList<>(count);
 
-		for(int i = 0; i < count; i++)
-		{
-			result.add(new UiElement(driverName, targetLocator.nth(i), parent, selector));
-		}
+			for(int i = 0; i < count; i++)
+			{
+				elements.add(new UiElement(workspace, driverName, targetLocator.nth(i), parent, selector));
+			}
+
+			return elements;
+		});
 
 		if(logger.isTraceEnabled())
 		{

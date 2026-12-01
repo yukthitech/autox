@@ -15,13 +15,8 @@
  */
 package com.yukthitech.autox.plugin.ui.steps;
 
-import java.util.List;
-
 import org.apache.commons.lang3.StringUtils;
 
-import com.microsoft.playwright.ElementHandle;
-import com.microsoft.playwright.Frame;
-import com.microsoft.playwright.PlaywrightException;
 import com.yukthitech.autox.Executable;
 import com.yukthitech.autox.Group;
 import com.yukthitech.autox.Param;
@@ -29,6 +24,7 @@ import com.yukthitech.autox.context.AutomationContext;
 import com.yukthitech.autox.exec.report.IExecutionLogger;
 import com.yukthitech.autox.plugin.ui.PlaywrightPlugin;
 import com.yukthitech.autox.plugin.ui.PlaywrightPluginSession;
+import com.yukthitech.autox.plugin.ui.UiWorkspace;
 import com.yukthitech.autox.plugin.ui.common.UiAutomationUtils;
 import com.yukthitech.autox.plugin.ui.common.UiElement;
 import com.yukthitech.ccg.xml.util.ValidateException;
@@ -81,74 +77,40 @@ public class SwitchFrame extends AbstractUiStep
 	public void execute(AutomationContext context, IExecutionLogger exeLogger)
 	{
 		PlaywrightPluginSession session = AutomationContext.getInstance().getExecutionContextManager().getPluginSession(PlaywrightPlugin.class);
+		UiWorkspace workspace = session.ui(driverName);
 		
 		if(defaultContent)
 		{
 			exeLogger.trace("Switching to default content (main frame)");
-			session.setCurrentFrame(driverName, null);
+			workspace.switchToMainFrame();
 			return;
 		}
-		
-		Frame currentFrame = session.getCurrentFrame(driverName);
-		Frame targetFrame = null;
 		
 		if(index != null)
 		{
 			exeLogger.trace("Switching to frame with index: {}", index);
-			
-			List<Frame> childFrames = currentFrame.childFrames();
-			
-			if(index < 0 || index >= childFrames.size())
-			{
-				throw new InvalidStateException("No frame found with index {} (available child frames: {})", index, childFrames.size());
-			}
-			
-			targetFrame = childFrames.get(index);
-		}
-		else
-		{
-			exeLogger.trace("Switching to frame with locator: {}", locator);
-			
-			targetFrame = findFrame(currentFrame, exeLogger);
-			
-			if(targetFrame == null)
-			{
-				throw new InvalidStateException("No frame found with name/id/locator: {}", locator);
-			}
+			workspace.switchToFrame(index.intValue());
+			return;
 		}
 		
-		session.setCurrentFrame(driverName, targetFrame);
+		exeLogger.trace("Switching to frame with locator: {}", locator);
+		
+		if(!switchToFrame(workspace, exeLogger))
+		{
+			throw new InvalidStateException("No frame found with name/id/locator: {}", locator);
+		}
 	}
 	
 	/**
-	 * Finds frame by name, id or ui-locator (in that order).
+	 * Switches to frame by name, id or ui-locator (in that order).
+	 * @return true if frame was found and switched to
 	 */
-	private Frame findFrame(Frame currentFrame, IExecutionLogger exeLogger)
+	private boolean switchToFrame(UiWorkspace workspace, IExecutionLogger exeLogger)
 	{
-		//check by name
-		for(Frame child : currentFrame.childFrames())
+		//check by name or id
+		if(workspace.switchToFrame(locator))
 		{
-			if(locator.equals(child.name()))
-			{
-				return child;
-			}
-		}
-		
-		//check by id
-		for(Frame child : currentFrame.childFrames())
-		{
-			try
-			{
-				ElementHandle frameElement = child.frameElement();
-				
-				if(locator.equals(frameElement.getAttribute("id")))
-				{
-					return child;
-				}
-			}catch(PlaywrightException ex)
-			{
-				exeLogger.debug("Failed to fetch frame element. Error: {}", "" + ex);
-			}
+			return true;
 		}
 		
 		//check by ui locator
@@ -158,15 +120,14 @@ public class SwitchFrame extends AbstractUiStep
 			
 			if(element != null)
 			{
-				ElementHandle handle = element.getLocator().elementHandle();
-				return handle.contentFrame();
+				return workspace.switchToFrame(element);
 			}
 		}catch(RuntimeException ex)
 		{
 			exeLogger.debug("Failed to find frame using locator '{}'. Error: {}", locator, "" + ex);
 		}
 		
-		return null;
+		return false;
 	}
 	
 	@Override

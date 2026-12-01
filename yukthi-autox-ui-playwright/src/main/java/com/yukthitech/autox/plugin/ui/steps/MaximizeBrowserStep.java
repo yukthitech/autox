@@ -15,15 +15,13 @@
  */
 package com.yukthitech.autox.plugin.ui.steps;
 
-import com.google.gson.JsonObject;
-import com.microsoft.playwright.CDPSession;
-import com.microsoft.playwright.Page;
 import com.yukthitech.autox.Executable;
 import com.yukthitech.autox.Group;
 import com.yukthitech.autox.context.AutomationContext;
 import com.yukthitech.autox.exec.report.IExecutionLogger;
 import com.yukthitech.autox.plugin.ui.PlaywrightPlugin;
 import com.yukthitech.autox.plugin.ui.PlaywrightPluginSession;
+import com.yukthitech.autox.plugin.ui.UiWorkspace;
 
 /**
  * Maximizes the current browser window.
@@ -39,54 +37,23 @@ public class MaximizeBrowserStep extends AbstractUiStep
 	public void execute(AutomationContext context, IExecutionLogger exeLogger)
 	{
 		PlaywrightPluginSession session = AutomationContext.getInstance().getExecutionContextManager().getPluginSession(PlaywrightPlugin.class);
-		Page page = session.getPage(driverName);
+		UiWorkspace workspace = session.ui(driverName);
 		
 		exeLogger.debug("Maximizing the browser window. Before maximize browser details are: [Position: {}, Size: {}]",
-				session.getBrowserPosition(driverName), session.getBrowserSize(driverName));
+				workspace.getBrowserPosition(), workspace.getBrowserSize());
 		
-		boolean maximized = false;
-		
-		//chromium based browsers support maximizing through dev tools protocol
 		try
 		{
-			CDPSession cdpSession = session.getBrowserContext(driverName).newCDPSession(page);
+			//chromium based browsers support maximizing through dev tools protocol, others fallback to view port resize
+			boolean maximized = workspace.maximize();
 			
-			try
+			if(!maximized)
 			{
-				JsonObject windowInfo = cdpSession.send("Browser.getWindowForTarget");
-				int windowId = windowInfo.get("windowId").getAsInt();
-				
-				JsonObject bounds = new JsonObject();
-				bounds.addProperty("windowState", "maximized");
-				
-				JsonObject params = new JsonObject();
-				params.addProperty("windowId", windowId);
-				params.add("bounds", bounds);
-				
-				cdpSession.send("Browser.setWindowBounds", params);
-				maximized = true;
-			}finally
-			{
-				cdpSession.detach();
+				exeLogger.debug("Browser window was maximized by resizing the viewport");
 			}
 		}catch(RuntimeException ex)
 		{
-			exeLogger.debug("Failed to maximize window using browser protocol. Falling back to viewport resize. Error: {}", "" + ex);
-		}
-		
-		if(!maximized)
-		{
-			try
-			{
-				//resize view port to available screen size
-				@SuppressWarnings("unchecked")
-				java.util.List<Number> screenSize = (java.util.List<Number>) page.evaluate("() => [window.screen.availWidth, window.screen.availHeight]");
-				
-				page.setViewportSize(screenSize.get(0).intValue(), screenSize.get(1).intValue());
-			}catch(RuntimeException ex)
-			{
-				exeLogger.warn("Failed to maximize the browser window. Error: {}", "" + ex);
-			}
+			exeLogger.warn("Failed to maximize the browser window. Error: {}", "" + ex);
 		}
 		
 		exeLogger.debug("Waiting for 5 Sec for maximize to take affect");
@@ -98,7 +65,7 @@ public class MaximizeBrowserStep extends AbstractUiStep
 		{}
 		
 		exeLogger.debug("Post maximizing the browser window browser details are: [Position: {}, Size: {}]",
-				session.getBrowserPosition(driverName), session.getBrowserSize(driverName));
+				workspace.getBrowserPosition(), workspace.getBrowserSize());
 	}
 	
 	/* (non-Javadoc)

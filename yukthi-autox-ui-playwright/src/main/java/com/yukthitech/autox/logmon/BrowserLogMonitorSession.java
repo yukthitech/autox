@@ -21,20 +21,15 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
-import java.util.function.Consumer;
-
 import org.apache.commons.io.FileUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import com.microsoft.playwright.BrowserContext;
-import com.microsoft.playwright.ConsoleMessage;
-import com.microsoft.playwright.Page;
-import com.microsoft.playwright.WebError;
 import com.yukthitech.autox.context.AutomationContext;
 import com.yukthitech.autox.context.ReportLogFile;
 import com.yukthitech.autox.plugin.ui.PlaywrightPlugin;
 import com.yukthitech.autox.plugin.ui.PlaywrightPluginSession;
+import com.yukthitech.autox.plugin.ui.UiWorkspace;
 
 /**
  * Captures browser console output (console messages and uncaught page errors) of all the
@@ -71,18 +66,14 @@ public class BrowserLogMonitorSession implements ILogMonitorSession
 	private final List<LogEntry> entries = new ArrayList<>();
 	
 	/**
-	 * Browser context on which listeners are registered currently.
+	 * Workspace on which listeners are registered currently.
 	 */
-	private BrowserContext monitoredContext;
+	private UiWorkspace monitoredWorkspace;
 	
 	/**
-	 * Page used to pump pending events before draining.
+	 * Removes the listeners registered on the monitored workspace.
 	 */
-	private Page monitoredPage;
-	
-	private Consumer<ConsoleMessage> consoleListener = this::onConsoleMessage;
-	
-	private Consumer<WebError> errorListener = this::onWebError;
+	private Runnable listenerRemover;
 
 	public BrowserLogMonitorSession(BrowserLogMonitor parentMonitor)
 	{
@@ -94,10 +85,8 @@ public class BrowserLogMonitorSession implements ILogMonitorSession
 		return parentMonitor;
 	}
 	
-	private void onConsoleMessage(ConsoleMessage message)
+	private void onConsoleMessage(String type, String text)
 	{
-		String text = message.text();
-		
 		if(text == null || text.isBlank())
 		{
 			return;
@@ -105,14 +94,12 @@ public class BrowserLogMonitorSession implements ILogMonitorSession
 		
 		synchronized(entries)
 		{
-			entries.add(new LogEntry(mapConsoleTypeToLevel(message.type()), System.currentTimeMillis(), text));
+			entries.add(new LogEntry(mapConsoleTypeToLevel(type), System.currentTimeMillis(), text));
 		}
 	}
 	
-	private void onWebError(WebError webError)
+	private void onWebError(String text)
 	{
-		String text = webError.error();
-		
 		if(text == null || text.isBlank())
 		{
 			return;
@@ -146,18 +133,15 @@ public class BrowserLogMonitorSession implements ILogMonitorSession
 
 		try
 		{
-			BrowserContext browserContext = session.getBrowserContext(parentMonitor.driverName);
+			UiWorkspace workspace = session.ui(parentMonitor.driverName);
 			
 			synchronized(entries)
 			{
 				entries.clear();
 			}
 			
-			browserContext.onConsoleMessage(consoleListener);
-			browserContext.onWebError(errorListener);
-			
-			monitoredContext = browserContext;
-			monitoredPage = session.getPage(parentMonitor.driverName);
+			listenerRemover = workspace.addConsoleListener(this::onConsoleMessage, this::onWebError);
+			monitoredWorkspace = workspace;
 		}catch(Exception ex)
 		{
 			logger.error("An error occurred while starting browser console monitoring", ex);
@@ -166,47 +150,43 @@ public class BrowserLogMonitorSession implements ILogMonitorSession
 	
 	private void unregisterListeners()
 	{
-		if(monitoredContext == null)
+		if(listenerRemover == null)
 		{
 			return;
 		}
 		
 		try
 		{
-			monitoredContext.offConsoleMessage(consoleListener);
-			monitoredContext.offWebError(errorListener);
+			listenerRemover.run();
 		}catch(Exception ex)
 		{
 			//context might have been closed already
 			logger.debug("Failed to remove console listeners. Error: {}", "" + ex);
 		}
 		
-		monitoredContext = null;
+		listenerRemover = null;
+		monitoredWorkspace = null;
 	}
 
 	@Override
 	public List<ReportLogFile> stopMonitoring()
 	{
-		if(monitoredContext == null)
+		if(monitoredWorkspace == null)
 		{
 			logger.warn("As monitoring was not started on any browser context, no log file is being generated.");
 			return null;
 		}
 		
-		//playwright events are processed during api calls, so make a dummy call to pump any pending console events
+		//playwright events are processed during api calls, so pump any pending console events
 		try
 		{
-			if(monitoredPage != null && !monitoredPage.isClosed())
-			{
-				monitoredPage.evaluate("1");
-			}
+			monitoredWorkspace.pumpEvents();
 		}catch(Exception ex)
 		{
 			logger.debug("Failed to pump pending events. Error: {}", "" + ex);
 		}
 		
 		unregisterListeners();
-		monitoredPage = null;
 		
 		List<LogEntry> capturedEntries = null;
 		

@@ -15,7 +15,6 @@
  */
 package com.yukthitech.autox.plugin.ui.steps;
 
-import com.microsoft.playwright.Page;
 import com.yukthitech.autox.Executable;
 import com.yukthitech.autox.Group;
 import com.yukthitech.autox.Param;
@@ -53,11 +52,8 @@ public class GotoPageStep extends AbstractUiStep
 		
 		exeLogger.debug("Going to page with uri - {} [URL: {}]", uriStr, resUrl);
 
-		Page page = session.getPage(driverName);
-		page.navigate(resUrl);
-		
-		//navigation on page resets the frame context to main frame
-		session.setCurrentFrame(driverName, null);
+		//navigation resets the frame context to main frame
+		session.ui(driverName).navigate(resUrl);
 	}
 
 	/**

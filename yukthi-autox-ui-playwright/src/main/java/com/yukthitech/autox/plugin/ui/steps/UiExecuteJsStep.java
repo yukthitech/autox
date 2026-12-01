@@ -88,7 +88,7 @@ public class UiExecuteJsStep extends AbstractUiStep
 		
 		//script is treated as body of a function (similar to selenium), so that 'return' can be used
 		String functionScript = "() => {\n" + script + "\n}";
-		Object res = session.getCurrentFrame(driverName).evaluate(functionScript);
+		Object res = session.ui(driverName).evaluate(functionScript);
 		
 		if(resultAttribute != null)
 		{

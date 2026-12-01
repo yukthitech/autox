@@ -23,7 +23,7 @@ import com.yukthitech.autox.context.AutomationContext;
 import com.yukthitech.autox.exec.report.IExecutionLogger;
 import com.yukthitech.autox.plugin.ui.PlaywrightPlugin;
 import com.yukthitech.autox.plugin.ui.PlaywrightPluginSession;
-import com.yukthitech.autox.plugin.ui.PlaywrightPluginSession.PendingDialog;
+import com.yukthitech.autox.plugin.ui.UiDialog;
 import com.yukthitech.utils.exceptions.InvalidStateException;
 
 /**
@@ -95,7 +95,7 @@ public class HandlePromptStep extends AbstractUiStep
 		}
 
 		PlaywrightPluginSession session = AutomationContext.getInstance().getExecutionContextManager().getPluginSession(PlaywrightPlugin.class);
-		PendingDialog prompt = session.pollDialog(driverName, DIALOG_WAIT_MILLIS);
+		UiDialog prompt = session.pollDialog(driverName, DIALOG_WAIT_MILLIS);
 		
 		if(prompt == null)
 		{

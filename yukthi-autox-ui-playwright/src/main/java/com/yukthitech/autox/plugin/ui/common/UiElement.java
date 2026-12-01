@@ -17,6 +17,7 @@ package com.yukthitech.autox.plugin.ui.common;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -28,14 +29,13 @@ import com.microsoft.playwright.options.BoundingBox;
 import com.microsoft.playwright.options.MouseButton;
 import com.microsoft.playwright.options.SelectOption;
 import com.microsoft.playwright.options.WaitForSelectorState;
-import com.yukthitech.autox.context.AutomationContext;
-import com.yukthitech.autox.plugin.ui.PlaywrightPlugin;
-import com.yukthitech.autox.plugin.ui.PlaywrightPluginSession;
+import com.yukthitech.autox.plugin.ui.UiWorkspace;
 
 /**
  * Wrapper over playwright {@link Locator}, which represents a single ui element. Instead of exposing
  * playwright types to automation scripts (free-marker expressions, context attributes), this wrapper is
- * returned by all the find operations.
+ * returned by all the find operations. All the playwright calls are executed on the browser thread
+ * through the owning {@link UiWorkspace}.
  * <p>
  * Note: playwright locators are lazy, which means the underlying dom element is resolved on every operation.
  * Hence this wrapper never goes stale; but if the target element is removed from dom, operations on this
@@ -48,10 +48,9 @@ public class UiElement
 	private static Logger logger = LogManager.getLogger(UiElement.class);
 
 	/**
-	 * Timeout in millis used for actions like click, fill, etc. This is intentionally smaller than
-	 * playwright default (30 sec), as the callers (steps) have their own retry mechanism.
+	 * Workspace to which this element belongs.
 	 */
-	public static final double DEFAULT_ACTION_TIMEOUT_MS = 3000;
+	private final UiWorkspace workspace;
 
 	/**
 	 * Name of the driver to which this element belongs.
@@ -73,8 +72,9 @@ public class UiElement
 	 */
 	private final String selector;
 
-	public UiElement(String driverName, Locator locator, UiElement parent, String selector)
+	public UiElement(UiWorkspace workspace, String driverName, Locator locator, UiElement parent, String selector)
 	{
+		this.workspace = workspace;
 		this.driverName = driverName;
 		this.locator = locator;
 		this.parent = parent;
@@ -87,10 +87,11 @@ public class UiElement
 	}
 
 	/**
-	 * Underlying playwright locator. Should be used only by playwright specific code.
+	 * Underlying playwright locator. Should be used only by playwright specific code of this package
+	 * (and should be used only on the browser thread).
 	 * @return playwright locator
 	 */
-	public Locator getLocator()
+	Locator getLocator()
 	{
 		return locator;
 	}
@@ -106,6 +107,24 @@ public class UiElement
 	}
 
 	/**
+	 * Timeout used for actions like click, fill, etc. Configured on the plugin.
+	 */
+	private double timeout()
+	{
+		return workspace.getActionTimeoutMillis();
+	}
+
+	private <T> T call(Supplier<T> action)
+	{
+		return workspace.execute(action);
+	}
+
+	private void run(Runnable action)
+	{
+		workspace.execute(action);
+	}
+
+	/**
 	 * Checks if there is a modal dialog (confirm/prompt) which is waiting to be handled. Modal dialogs block
 	 * playwright actions (like click) which triggered them, so actions are timed out in such cases and
 	 * are considered as successful.
@@ -114,8 +133,7 @@ public class UiElement
 	{
 		try
 		{
-			PlaywrightPluginSession session = AutomationContext.getInstance().getExecutionContextManager().getPluginSession(PlaywrightPlugin.class);
-			return session != null && session.hasPendingDialog(driverName);
+			return workspace.hasPendingDialog();
 		}catch(Exception ex)
 		{
 			return false;
@@ -126,7 +144,7 @@ public class UiElement
 	{
 		try
 		{
-			action.run();
+			workspace.execute(action);
 		}catch(TimeoutError ex)
 		{
 			if(isDialogPending())
@@ -139,24 +157,48 @@ public class UiElement
 		}
 	}
 
-	// ---------------- Mouse actions ----------------
-
-	public void click()
+	/**
+	 * Switches the workspace to the content frame of this element (should be iframe/frame element).
+	 * @return true if this element is a frame element and workspace has switched to its content.
+	 */
+	public boolean switchToContentFrame()
 	{
-		performAction("click", 
-			() -> locator.click(new Locator.ClickOptions().setTimeout(DEFAULT_ACTION_TIMEOUT_MS)));
+		return workspace.switchToFrameOf(locator);
 	}
 
+	// ---------------- Mouse actions ----------------
+
+	/**
+	 * Clicks the element without waiting for post-click navigation (bounded by action timeout only).
+	 */
+	public void click()
+	{
+		click(true);
+	}
+
+	/**
+	 * Clicks the element.
+	 * @param noWaitAfter if true, does not wait for navigations (or other actions) initiated by the click to finish.
+	 */
+	@SuppressWarnings("deprecation")
+	public void click(boolean noWaitAfter)
+	{
+		performAction("click", 
+			() -> locator.click(new Locator.ClickOptions().setNoWaitAfter(noWaitAfter).setTimeout(timeout())));
+	}
+
+	@SuppressWarnings("deprecation")
 	public void dblClick()
 	{
 		performAction("dblclick", 
-			() -> locator.dblclick(new Locator.DblclickOptions().setTimeout(DEFAULT_ACTION_TIMEOUT_MS)));
+			() -> locator.dblclick(new Locator.DblclickOptions().setNoWaitAfter(true).setTimeout(timeout())));
 	}
 
+	@SuppressWarnings("deprecation")
 	public void rightClick()
 	{
 		performAction("rightclick", 
-			() -> locator.click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setTimeout(DEFAULT_ACTION_TIMEOUT_MS)));
+			() -> locator.click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setNoWaitAfter(true).setTimeout(timeout())));
 	}
 
 	/**
@@ -164,17 +206,17 @@ public class UiElement
 	 */
 	public void clickByJs()
 	{
-		performAction("js-click", () -> locator.evaluate("e => e.click()", null, new Locator.EvaluateOptions().setTimeout(DEFAULT_ACTION_TIMEOUT_MS)));
+		performAction("js-click", () -> locator.evaluate("e => e.click()", null, new Locator.EvaluateOptions().setTimeout(timeout())));
 	}
 
 	public void hover()
 	{
-		performAction("hover", () -> locator.hover(new Locator.HoverOptions().setTimeout(DEFAULT_ACTION_TIMEOUT_MS)));
+		performAction("hover", () -> locator.hover(new Locator.HoverOptions().setTimeout(timeout())));
 	}
 
 	public void dragTo(UiElement target)
 	{
-		performAction("dragTo", () -> locator.dragTo(target.locator, new Locator.DragToOptions().setTimeout(DEFAULT_ACTION_TIMEOUT_MS)));
+		performAction("dragTo", () -> locator.dragTo(target.locator, new Locator.DragToOptions().setTimeout(timeout())));
 	}
 
 	/**
@@ -182,7 +224,7 @@ public class UiElement
 	 */
 	public void scrollIntoView()
 	{
-		locator.scrollIntoViewIfNeeded(new Locator.ScrollIntoViewIfNeededOptions().setTimeout(DEFAULT_ACTION_TIMEOUT_MS));
+		run(() -> locator.scrollIntoViewIfNeeded(new Locator.ScrollIntoViewIfNeededOptions().setTimeout(timeout())));
 	}
 
 	/**
@@ -191,7 +233,7 @@ public class UiElement
 	 */
 	public void scrollIntoView(boolean alignToTop)
 	{
-		locator.evaluate("(e, top) => e.scrollIntoView(top)", alignToTop);
+		run(() -> locator.evaluate("(e, top) => e.scrollIntoView(top)", alignToTop));
 	}
 
 	/**
@@ -200,7 +242,16 @@ public class UiElement
 	 */
 	public BoundingBox getBounds()
 	{
-		return locator.boundingBox();
+		return call(() -> locator.boundingBox());
+	}
+
+	/**
+	 * Takes png screen shot of this element.
+	 * @return png image content
+	 */
+	public byte[] screenshot()
+	{
+		return call(() -> locator.screenshot(new Locator.ScreenshotOptions().setTimeout(timeout())));
 	}
 
 	// ---------------- Keyboard / value actions ----------------
@@ -210,12 +261,12 @@ public class UiElement
 	 */
 	public void fill(String value)
 	{
-		locator.fill(value, new Locator.FillOptions().setTimeout(DEFAULT_ACTION_TIMEOUT_MS));
+		run(() -> locator.fill(value, new Locator.FillOptions().setTimeout(timeout())));
 	}
 
 	public void clear()
 	{
-		locator.clear(new Locator.ClearOptions().setTimeout(DEFAULT_ACTION_TIMEOUT_MS));
+		run(() -> locator.clear(new Locator.ClearOptions().setTimeout(timeout())));
 	}
 
 	/**
@@ -223,7 +274,7 @@ public class UiElement
 	 */
 	public void type(String text)
 	{
-		locator.pressSequentially(text, new Locator.PressSequentiallyOptions().setTimeout(DEFAULT_ACTION_TIMEOUT_MS));
+		run(() -> locator.pressSequentially(text, new Locator.PressSequentiallyOptions().setTimeout(timeout())));
 	}
 
 	/**
@@ -231,29 +282,29 @@ public class UiElement
 	 */
 	public void press(String key)
 	{
-		locator.press(key, new Locator.PressOptions().setTimeout(DEFAULT_ACTION_TIMEOUT_MS));
+		run(() -> locator.press(key, new Locator.PressOptions().setTimeout(timeout())));
 	}
 
 	public void setChecked(boolean checked)
 	{
-		locator.setChecked(checked, new Locator.SetCheckedOptions().setTimeout(DEFAULT_ACTION_TIMEOUT_MS));
+		run(() -> locator.setChecked(checked, new Locator.SetCheckedOptions().setTimeout(timeout())));
 	}
 
 	// ---------------- Select options ----------------
 
 	public void selectByValue(String value)
 	{
-		locator.selectOption(new SelectOption().setValue(value), new Locator.SelectOptionOptions().setTimeout(DEFAULT_ACTION_TIMEOUT_MS));
+		run(() -> locator.selectOption(new SelectOption().setValue(value), new Locator.SelectOptionOptions().setTimeout(timeout())));
 	}
 
 	public void selectByLabel(String label)
 	{
-		locator.selectOption(new SelectOption().setLabel(label), new Locator.SelectOptionOptions().setTimeout(DEFAULT_ACTION_TIMEOUT_MS));
+		run(() -> locator.selectOption(new SelectOption().setLabel(label), new Locator.SelectOptionOptions().setTimeout(timeout())));
 	}
 
 	public void selectByIndex(int index)
 	{
-		locator.selectOption(new SelectOption().setIndex(index), new Locator.SelectOptionOptions().setTimeout(DEFAULT_ACTION_TIMEOUT_MS));
+		run(() -> locator.selectOption(new SelectOption().setIndex(index), new Locator.SelectOptionOptions().setTimeout(timeout())));
 	}
 
 	/**
@@ -261,7 +312,7 @@ public class UiElement
 	 */
 	public boolean hasOptionWithValue(String value)
 	{
-		Object res = locator.evaluate("(e, v) => !!e.options && Array.from(e.options).some(o => o.value === v)", value);
+		Object res = call(() -> locator.evaluate("(e, v) => !!e.options && Array.from(e.options).some(o => o.value === v)", value));
 		return Boolean.TRUE.equals(res);
 	}
 
@@ -270,7 +321,7 @@ public class UiElement
 	 */
 	public boolean hasOptionWithLabel(String label)
 	{
-		Object res = locator.evaluate("(e, v) => !!e.options && Array.from(e.options).some(o => o.label === v || o.text.trim() === v)", label);
+		Object res = call(() -> locator.evaluate("(e, v) => !!e.options && Array.from(e.options).some(o => o.label === v || o.text.trim() === v)", label));
 		return Boolean.TRUE.equals(res);
 	}
 
@@ -284,9 +335,9 @@ public class UiElement
 	 */
 	public String getAttribute(String name)
 	{
-		Object res = locator.evaluate(
+		Object res = call(() -> locator.evaluate(
 				"(e, n) => { var p = e[n]; if(p !== undefined && p !== null && typeof p !== 'object' && typeof p !== 'function') { return String(p); } return e.getAttribute(n); }", 
-				name);
+				name));
 		return (res == null) ? null : String.valueOf(res);
 	}
 
@@ -295,18 +346,18 @@ public class UiElement
 	 */
 	public String getText()
 	{
-		String text = locator.innerText();
+		String text = call(() -> locator.innerText());
 		return (text == null) ? "" : text;
 	}
 
 	public String getTextContent()
 	{
-		return locator.textContent();
+		return call(() -> locator.textContent());
 	}
 
 	public String getInnerHtml()
 	{
-		return locator.innerHTML();
+		return call(() -> locator.innerHTML());
 	}
 
 	/**
@@ -314,7 +365,7 @@ public class UiElement
 	 */
 	public String getInputValue()
 	{
-		return locator.inputValue();
+		return call(() -> locator.inputValue());
 	}
 
 	/**
@@ -322,7 +373,7 @@ public class UiElement
 	 */
 	public String getTagName()
 	{
-		Object tag = locator.evaluate("e => e.tagName");
+		Object tag = call(() -> locator.evaluate("e => e.tagName"));
 		return (tag == null) ? null : String.valueOf(tag).toLowerCase();
 	}
 
@@ -331,12 +382,12 @@ public class UiElement
 	 */
 	public boolean isVisible()
 	{
-		return locator.isVisible();
+		return call(() -> locator.isVisible());
 	}
 
 	public boolean isEnabled()
 	{
-		return locator.isEnabled();
+		return call(() -> locator.isEnabled());
 	}
 
 	/**
@@ -344,7 +395,7 @@ public class UiElement
 	 */
 	public boolean isSelected()
 	{
-		Object res = locator.evaluate("e => !!(e.checked || e.selected)");
+		Object res = call(() -> locator.evaluate("e => !!(e.checked || e.selected)"));
 		return Boolean.TRUE.equals(res);
 	}
 
@@ -353,7 +404,7 @@ public class UiElement
 	 */
 	public boolean isPresent()
 	{
-		return locator.count() > 0;
+		return call(() -> locator.count()) > 0;
 	}
 
 	/**
@@ -368,15 +419,15 @@ public class UiElement
 	{
 		if(arg == null)
 		{
-			return locator.evaluate(script);
+			return call(() -> locator.evaluate(script));
 		}
 
-		return locator.evaluate(script, arg);
+		return call(() -> locator.evaluate(script, arg));
 	}
 
 	public Object evaluate(String script)
 	{
-		return locator.evaluate(script);
+		return call(() -> locator.evaluate(script));
 	}
 
 	/**
@@ -386,7 +437,7 @@ public class UiElement
 	 */
 	public void waitFor(WaitForSelectorState state, double timeoutMillis)
 	{
-		locator.waitFor(new Locator.WaitForOptions().setState(state).setTimeout(timeoutMillis));
+		run(() -> locator.waitFor(new Locator.WaitForOptions().setState(state).setTimeout(timeoutMillis)));
 	}
 
 	// ---------------- Child / sibling operations ----------------
@@ -396,7 +447,7 @@ public class UiElement
 	 */
 	public int count()
 	{
-		return locator.count();
+		return call(() -> locator.count());
 	}
 
 	/**
@@ -404,7 +455,7 @@ public class UiElement
 	 */
 	public UiElement nth(int index)
 	{
-		return new UiElement(driverName, locator.nth(index), parent, selector + "[" + index + "]");
+		return new UiElement(workspace, driverName, call(() -> locator.nth(index)), parent, selector + "[" + index + "]");
 	}
 
 	public UiElement first()
@@ -419,16 +470,19 @@ public class UiElement
 	 */
 	public List<UiElement> findAll(String playwrightSelector)
 	{
-		Locator childLocator = locator.locator(playwrightSelector);
-		int count = childLocator.count();
-		List<UiElement> res = new ArrayList<>(count);
-
-		for(int i = 0; i < count; i++)
+		return call(() -> 
 		{
-			res.add(new UiElement(driverName, childLocator.nth(i), this, playwrightSelector + "[" + i + "]"));
-		}
+			Locator childLocator = locator.locator(playwrightSelector);
+			int count = childLocator.count();
+			List<UiElement> res = new ArrayList<>(count);
 
-		return res;
+			for(int i = 0; i < count; i++)
+			{
+				res.add(new UiElement(workspace, driverName, childLocator.nth(i), this, playwrightSelector + "[" + i + "]"));
+			}
+
+			return res;
+		});
 	}
 
 	/**
@@ -436,7 +490,7 @@ public class UiElement
 	 */
 	public UiElement domParent()
 	{
-		return new UiElement(driverName, locator.locator("xpath=.."), null, "xpath=..");
+		return new UiElement(workspace, driverName, call(() -> locator.locator("xpath=..")), null, "xpath=..");
 	}
 
 	/**
@@ -451,7 +505,7 @@ public class UiElement
 		{
 			builder.append(", Tag: ").append(getTagName());
 
-			BoundingBox bounds = locator.boundingBox();
+			BoundingBox bounds = getBounds();
 
 			if(bounds == null)
 			{
@@ -462,8 +516,8 @@ public class UiElement
 				builder.append(String.format(", Bounds: (x: %s, y: %s, width: %s, height: %s)", bounds.x, bounds.y, bounds.width, bounds.height));
 			}
 
-			builder.append(", Visible: ").append(locator.isVisible());
-			builder.append(", Enabled: ").append(locator.isEnabled());
+			builder.append(", Visible: ").append(isVisible());
+			builder.append(", Enabled: ").append(isEnabled());
 		}catch(PlaywrightException ex)
 		{
 			builder.append(", Details-Unavailable: ").append(ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage().split("\n")[0]);

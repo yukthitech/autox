@@ -22,9 +22,6 @@ import java.util.Set;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import com.microsoft.playwright.Download;
-import com.microsoft.playwright.Page;
-import com.microsoft.playwright.TimeoutError;
 import com.yukthitech.autox.Executable;
 import com.yukthitech.autox.Group;
 import com.yukthitech.autox.Param;
@@ -34,6 +31,7 @@ import com.yukthitech.autox.context.AutomationContext;
 import com.yukthitech.autox.exec.report.IExecutionLogger;
 import com.yukthitech.autox.plugin.ui.PlaywrightPlugin;
 import com.yukthitech.autox.plugin.ui.PlaywrightPluginSession;
+import com.yukthitech.autox.plugin.ui.UiWorkspace;
 import com.yukthitech.autox.plugin.ui.common.UiAutomationUtils;
 import com.yukthitech.autox.plugin.ui.common.UiElement;
 import com.yukthitech.autox.test.TestCaseFailedException;
@@ -155,6 +153,7 @@ public class ClickAndDownloadStep extends AbstractParentUiStep
 		}
 		
 		session.cleanDownloadFolder(driverName);
+		UiWorkspace workspace = session.ui(driverName);
 		
 		String downloadFolderPath = session.getDownloadFolder(driverName);
 		String extensionsStr = extensions != null ? String.valueOf(extensions) : null;
@@ -177,39 +176,28 @@ public class ClickAndDownloadStep extends AbstractParentUiStep
 
 				try
 				{
-					Page page = session.getPage(driverName);
+					workspace.startDownloadCapture();
 					
-					Download download = page.waitForDownload(
-							new Page.WaitForDownloadOptions().setTimeout(downloadWaitTime), 
-							() -> uiElement.click());
-					
-					File targetFile = new File(downloadFolderPath, download.suggestedFilename());
-					download.saveAs(targetFile.toPath());
-					
-					downloadedFile.setValue(targetFile.getCanonicalFile());
-					return true;
-				} catch(TimeoutError ex)
-				{
-					//if no download event is received within specified time
-					if(ex.getMessage() != null && ex.getMessage().contains("waiting for event"))
+					try
 					{
-						exeLogger.debug("No download event received within specified time. Checking the download folder for downloaded files. Error: {}", "" + ex);
+						//click without waiting for navigations/downloads, wait for download is done by polling 
+						uiElement.click(true);
 						
-						File file = checkForFile(downloadFolderPath, extSet);
+						File file = workspace.awaitDownload(new File(downloadFolderPath), downloadWaitTime);
+						
+						//if no download event is received within specified time
+						if(file == null)
+						{
+							exeLogger.debug("No download event received within specified time. Checking the download folder for downloaded files.");
+							file = checkForFile(downloadFolderPath, extSet);
+						}
+						
 						downloadedFile.setValue(file);
-						
 						return true;
-					}
-					
-					if(UiAutomationUtils.isElementNotAvailableException(ex))
+					}finally
 					{
-						return false;
+						workspace.stopDownloadCapture();
 					}
-					
-					throw ex;
-				} catch(IOException ex)
-				{
-					throw new InvalidStateException("An error occurred while fetching cannoical path of downloaded file", ex);
 				} catch(RuntimeException ex)
 				{
 					if(UiAutomationUtils.isElementNotAvailableException(ex))

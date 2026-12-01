@@ -76,11 +76,6 @@ public class PlaywrightDriverConfig implements Validateable
 	private String channel;
 	
 	/**
-	 * Profile user-data-folder full path to be set for current driver instance. If specified, persistent context will be used.
-	 */
-	private String userDataDir;
-	
-	/**
 	 * Extra comma separated arguments to be passed to the browser.
 	 */
 	private String extraArguments;
@@ -186,16 +181,6 @@ public class PlaywrightDriverConfig implements Validateable
 	public void setChannel(String channel)
 	{
 		this.channel = channel;
-	}
-
-	public String getUserDataDir()
-	{
-		return userDataDir;
-	}
-
-	public void setUserDataDir(String userDataDir)
-	{
-		this.userDataDir = userDataDir;
 	}
 
 	public String getExtraArguments()

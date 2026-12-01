@@ -17,6 +17,8 @@ package com.yukthitech.test;
 
 import java.io.File;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.collections.CollectionUtils;
 import org.testng.Assert;
@@ -41,34 +43,107 @@ public class TAutomation extends BaseTestCases
 		listener.print();
 	}
 	
+	private void testSuccessCases(String reportFolder) throws Exception
+	{
+		AutomationLauncher.systemExitEnabled = false;
+		
+		AutomationLauncher.main(new String[] {"./src/test/resources/app-configuration.xml", 
+				"-rf", reportFolder, 
+				"-prop", "./src/test/resources/app.properties", 
+				"-ts", "ui-test-suites"
+				//"-tc", "mongoQueryWithObj"
+				//"-list", "com.yukthitech.autox.event.DemoModeAutomationListener"
+			});
+		
+		ExecutionResult exeResult = objectMapper.readValue(new File(reportFolder, "test-results.json"), ExecutionResult.class);
+		Assert.assertEquals(exeResult.getTestCaseErroredCount(), 0, "Found one more test cases errored.");
+		Assert.assertEquals(exeResult.getTestCaseFailureCount(), 0, "Found one more test cases failed.");
+		Assert.assertEquals(exeResult.getTestCaseSkippedCount(), 0, "Found one more test cases skipped.");
+		
+		assertListenerFired();
+	}
+	
 	@Test
 	public void testSuccessCases() throws Exception
 	{
-		AutomationLauncher.systemExitEnabled = false;
 		System.setProperty(IAutomationConstants.AUTOX_SYS_PROP_LISTENERS, TestAutomationListener.class.getName());
 		
 		try
 		{
-			AutomationLauncher.main(new String[] {"./src/test/resources/app-configuration.xml", 
-					"-rf", "./output/success", 
-					"-prop", "./src/test/resources/app.properties", 
-					//"-ts", "prefix-test-suite"
-					//"-tc", "mongoQueryWithObj"
-					//"-list", "com.yukthitech.autox.event.DemoModeAutomationListener"
-				});
-			
-			ExecutionResult exeResult = objectMapper.readValue(new File("./output/success/test-results.json"), ExecutionResult.class);
-			Assert.assertEquals(exeResult.getTestCaseErroredCount(), 0, "Found one more test cases errored.");
-			Assert.assertEquals(exeResult.getTestCaseFailureCount(), 0, "Found one more test cases failed.");
-			Assert.assertEquals(exeResult.getTestCaseSkippedCount(), 0, "Found one more test cases skipped.");
-			
-			assertListenerFired();
+			testSuccessCases("./output/success");
 		}finally
 		{
-			System.setProperty(IAutomationConstants.AUTOX_SYS_PROP_LISTENERS, "");
+			System.clearProperty(IAutomationConstants.AUTOX_SYS_PROP_LISTENERS);
 		}
 	}
 
+	/**
+	 * Runs the DB-free UI parallel suite against an isolated report folder.
+	 * Does not assert on the static TestAutomationListener (unsafe under concurrent sessions).
+	 */
+	private void testParallelUiCases(String reportFolder) throws Exception
+	{
+		AutomationLauncher.systemExitEnabled = false;
+		
+		AutomationLauncher.main(new String[] {"./src/test/resources/app-configuration-ui-parallel.xml",
+				"-tsf", "./src/test/resources/new-test-suites/ui-parallel",
+				"-rf", reportFolder,
+				"-prop", "./src/test/resources/app.properties",
+				"-ts", "ui-parallel-test-suites",
+				"--report-opening-disabled", "true"
+			});
+		
+		ExecutionResult exeResult = objectMapper.readValue(new File(reportFolder, "test-results.json"), ExecutionResult.class);
+		Assert.assertEquals(exeResult.getTestCaseErroredCount(), 0, "Found one more test cases errored.");
+		Assert.assertEquals(exeResult.getTestCaseFailureCount(), 0, "Found one more test cases failed.");
+		Assert.assertEquals(exeResult.getTestCaseSkippedCount(), 0, "Found one more test cases skipped.");
+	}
+
+	@Test
+	public void testParallelExecution() throws Exception
+	{
+		AutomationLauncher.systemExitEnabled = false;
+		
+		CountDownLatch latch = new CountDownLatch(2);
+		AtomicReference<Throwable> error1 = new AtomicReference<>();
+		AtomicReference<Throwable> error2 = new AtomicReference<>();
+		
+		new Thread(() -> 
+		{
+			try
+			{
+				testParallelUiCases("./output/parallel/1");
+			}catch(Throwable ex)
+			{
+				error1.set(ex);
+				ex.printStackTrace();
+			}finally
+			{
+				latch.countDown();
+			}
+		}, "Parallel 1").start();
+		
+		new Thread(() -> 
+		{
+			try
+			{
+				testParallelUiCases("./output/parallel/2");
+			}catch(Throwable ex)
+			{
+				error2.set(ex);
+				ex.printStackTrace();
+			}finally
+			{
+				latch.countDown();
+			}
+		}, "Parallel 2").start();
+		
+		latch.await();
+		
+		Assert.assertNull(error1.get(), "Parallel 1 failed: " + error1.get());
+		Assert.assertNull(error2.get(), "Parallel 2 failed: " + error2.get());
+	}
+	
 	@Test
 	public void testExecutionSuite() throws Exception
 	{

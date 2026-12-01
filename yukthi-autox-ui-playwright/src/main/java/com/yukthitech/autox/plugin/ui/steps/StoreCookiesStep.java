@@ -21,7 +21,6 @@ import java.io.ObjectOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.microsoft.playwright.options.Cookie;
 import com.yukthitech.autox.Executable;
 import com.yukthitech.autox.Group;
 import com.yukthitech.autox.Param;
@@ -69,7 +68,7 @@ public class StoreCookiesStep extends AbstractUiStep
 
 		PlaywrightPluginSession session = AutomationContext.getInstance().getExecutionContextManager().getPluginSession(PlaywrightPlugin.class);
 
-		List<Cookie> cookies = session.getBrowserContext(driverName).cookies();
+		List<CookieData> cookies = session.ui(driverName).getCookies();
 		
 		if(cookies == null || cookies.isEmpty())
 		{
@@ -77,12 +76,7 @@ public class StoreCookiesStep extends AbstractUiStep
 			return;
 		}
 		
-		ArrayList<CookieData> cookieDataLst = new ArrayList<>();
-		
-		for(Cookie cookie : cookies)
-		{
-			cookieDataLst.add(CookieData.from(cookie));
-		}
+		ArrayList<CookieData> cookieDataLst = new ArrayList<>(cookies);
 		
 		File cookieFile = new File(pathStr);
 

@@ -202,12 +202,12 @@ String skeleton = session.getPluginSession(PlaywrightPlugin.class)
 		.execute(PlaywrightPluginSession::extractHtmlSkeleton);
 
 String url = session.getPluginSession(PlaywrightPlugin.class)
-		.execute(ui -> ui.getPage().url());
+		.execute(ui -> ui.ui().url());
 ```
 
 `extractHtmlSkeleton()` returns a compact DOM string (locator-relevant attrs, open shadow DOM, nested same-origin iframes inlined inside `<iframe>`). Prefer it for LLM locator analysis; use MHTML for a full page archive. Iframe output shape: [08-ui-automation.md](08-ui-automation.md#how-iframes-appear-in-the-skeleton).
 
-Do **not** call Playwright APIs on a raw session object from a foreign thread — keep work inside `IPluginSessionHandle.execute(...)`.
+Do **not** call Playwright APIs on a raw session object from a foreign thread — keep work inside `IPluginSessionHandle.execute(...)`. Raw Playwright `Page` / `BrowserContext` are not exposed; use `ui(driverName)` / `UiWorkspace` wrappers.
 
 For report-only artifacts without Java, keep using `s:ui-log-screen-shot` / `s:ui-log-html-snapshot` (including via `executeStepsWhilePaused` while debugging).
 
@@ -215,32 +215,26 @@ For report-only artifacts without Java, keep using `s:ui-log-screen-shot` / `s:u
 
 | Method | Purpose |
 |--------|---------|
+| `ui()` / `ui(driverName)` | `UiWorkspace` for the driver (isolated context on a pooled shared browser) |
 | `takeScreenshot()` / `(driverName)` | PNG `byte[]` of the active page |
 | `captureHtmlSnapshot()` / `(driverName)` | MHTML `String` of the active page (CDP; best on Chromium) |
 | `extractHtmlSkeleton()` / `(driverName)` | Compact HTML skeleton of the active page main frame (iframes + open shadow DOM) for LLM DOM / locator analysis |
-| `getPage()` / `getPage(driverName)` | Live Playwright `Page` (active window) |
-| `getBrowserContext(driverName)` | Live `BrowserContext` (all pages/tabs for that driver) |
-| `getWindows(driverName)` | Handle → `Page` map |
 | `getCurrentWindowHandle` / `getMainWindowHandle` | Window handles |
-| `findWindow` / `switchToWindow` / `closeWindow` | Multi-window control |
-| `getCurrentFrame` / `setCurrentFrame` | Frame focus used by UI steps |
-| `newLocator(driverName, selector)` | Playwright `Locator` under current page/frame |
+| `switchToWindow` / `closeWindow` | Multi-window control |
 | `findVisibleElements(locator, parentElement, driverName)` | All matches for an AutoX locator; returns `ElementMatches` (total count, visible count, visible `UiElement` list). Optional parent is a prefix expression. `driverName` null uses the default driver |
 | `startNetworkMonitor()` / `(driverName)` | `NetworkMonitor` — request/response / API calls; `close()` when done |
-| `waitForNetworkIdle(timeoutMillis)` | Wait until the active page's network is idle (`LoadState.NETWORKIDLE`); returns `true` on success, `false` on timeout. Call after clicks / navigations that load a page or content |
-| `waitForSmartNetworkIdle(timeoutMillis, recordTimeoutMillis, ignoredPollingApiPatterns)` | Wait for non-polling `xhr`/`fetch` idle. `ignoredPollingApiPatterns` = immutable `Set` of Java regexes for known poll URLs (`Matcher.find()` on URL without query). Returns `Set<String>` of new poll URLs (no query) that **started after** `recordTimeoutMillis`. `recordTimeoutMillis` must be `< timeoutMillis` |
+| `waitForSmartNetworkIdle(timeoutMillis, recordTimeoutMillis, ignoredPollingApiPatterns)` | Poll-based wait for non-polling `xhr`/`fetch` idle. Returns `Set<String>` of new poll URLs that **started after** `recordTimeoutMillis` |
 | `startTracing()` / `(driverName)` | `TraceCapture` — `stop()` writes a temp trace `.zip` |
 | `getDownloadFolder` / `cleanDownloadFolder` / `isDownloadsSupported` | Download directory helpers |
-| `resetDriver` / `closeDriver` / `close` | Reset or tear down browser state |
+| `resetDriver` / `closeDriver` / `close` | Reset or tear down **workspace/context** (shared browsers stay warm) |
 | `getResourceUrl(path)` | Resolve path against plugin `base-url` |
-| Dialog helpers (`pollDialog`, `hasPendingDialog`, …) | Alert/confirm/prompt queue (same model as `ui-handle-*` steps) |
+| Dialog helpers (`pollDialog`, `hasPendingDialog`, …) | Alert/confirm/prompt queue (`UiDialog`; same model as `ui-handle-*` steps) |
+
+Browser pool: `-Dautox.playwright.browserPoolSize` (default `1`). Plugin config: `action-timeout-millis` (default `3000`).
 
 Network / tracing examples (keep Playwright work inside `execute`):
 
 ```java
-boolean idle = session.getPluginSession(PlaywrightPlugin.class)
-		.execute(ui -> ui.waitForNetworkIdle(15_000));
-
 Set<String> newPolling = session.getPluginSession(PlaywrightPlugin.class)
 		.execute(ui -> ui.waitForSmartNetworkIdle(
 				15_000,
@@ -258,7 +252,7 @@ session.getPluginSession(PlaywrightPlugin.class).execute(ui ->
 });
 ```
 
-Details: [08-ui-automation.md](08-ui-automation.md) (steps), [wait for network idle](08-ui-automation.md#wait-for-network-idle-java-api), [smart wait](08-ui-automation.md#smart-wait-for-network-idle-ignore-polling-apis), [network monitor](08-ui-automation.md#network-monitor-java-api), [trace capture](08-ui-automation.md#trace-capture-java-api).
+Details: [08-ui-automation.md](08-ui-automation.md) (steps), [smart wait](08-ui-automation.md#smart-wait-for-network-idle-ignore-polling-apis), [network monitor](08-ui-automation.md#network-monitor-java-api), [trace capture](08-ui-automation.md#trace-capture-java-api).
 
 ## Context attribute dump
 

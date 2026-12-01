@@ -20,7 +20,6 @@ import java.io.FileInputStream;
 import java.io.ObjectInputStream;
 import java.util.List;
 
-import com.microsoft.playwright.BrowserContext;
 import com.yukthitech.autox.Executable;
 import com.yukthitech.autox.Group;
 import com.yukthitech.autox.Param;
@@ -29,6 +28,7 @@ import com.yukthitech.autox.context.AutomationContext;
 import com.yukthitech.autox.exec.report.IExecutionLogger;
 import com.yukthitech.autox.plugin.ui.PlaywrightPlugin;
 import com.yukthitech.autox.plugin.ui.PlaywrightPluginSession;
+import com.yukthitech.autox.plugin.ui.UiWorkspace;
 import com.yukthitech.autox.plugin.ui.common.CookieData;
 import com.yukthitech.autox.plugin.ui.common.IUiConstants;
 import com.yukthitech.utils.exceptions.InvalidStateException;
@@ -93,13 +93,13 @@ public class LoadCookiesStep extends AbstractUiStep
 		exeLogger.debug("Loading {} cookies from file - {}", cookies.size(), pathStr);
 		
 		PlaywrightPluginSession session = AutomationContext.getInstance().getExecutionContextManager().getPluginSession(PlaywrightPlugin.class);
-		BrowserContext browserContext = session.getBrowserContext(driverName);
+		UiWorkspace workspace = session.ui(driverName);
 
 		for(CookieData cookie : cookies)
 		{
 			try
 			{
-				browserContext.addCookies(java.util.Arrays.asList(cookie.toCookie()));
+				workspace.addCookie(cookie);
 			}catch(Exception ex)
 			{
 				exeLogger.debug("Failed to load cookie - {}\nError: {}", cookie, "" + ex);

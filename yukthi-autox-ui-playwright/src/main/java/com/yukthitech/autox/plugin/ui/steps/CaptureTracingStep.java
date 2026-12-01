@@ -15,11 +15,12 @@
  */
 package com.yukthitech.autox.plugin.ui.steps;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.microsoft.playwright.BrowserContext;
-import com.microsoft.playwright.Tracing;
+import org.apache.commons.io.FileUtils;
+
 import com.yukthitech.autox.Executable;
 import com.yukthitech.autox.Group;
 import com.yukthitech.autox.IStep;
@@ -33,6 +34,7 @@ import com.yukthitech.autox.exec.report.IExecutionLogger;
 import com.yukthitech.autox.exec.report.LogLevel;
 import com.yukthitech.autox.plugin.ui.PlaywrightPlugin;
 import com.yukthitech.autox.plugin.ui.PlaywrightPluginSession;
+import com.yukthitech.autox.plugin.ui.TraceCapture;
 
 /**
  * Captures Playwright tracing (timeline) for all child steps and adds the trace zip to the log.
@@ -85,32 +87,29 @@ public class CaptureTracingStep extends AbstractUiStep implements IStepContainer
 		
 		ReportLogFile traceFile = exeLogger.createFile(nameStr, ".zip");
 		PlaywrightPluginSession session = AutomationContext.getInstance().getExecutionContextManager().getPluginSession(PlaywrightPlugin.class);
-		BrowserContext browserContext = session.getBrowserContext(driverName);
-		
-		boolean tracingStarted = false;
+		TraceCapture traceCapture = session.ui(driverName).startTracing();
 		
 		try
 		{
-			browserContext.tracing().start(new Tracing.StartOptions()
-					.setScreenshots(true)
-					.setSnapshots(true)
-					.setSources(true));
-			tracingStarted = true;
-			
 			AutomationContext.getInstance().getStepsExecutor().execute(steps, null, null);
 		}finally
 		{
-			if(tracingStarted)
+			File tempTrace = null;
+			
+			try
 			{
-				try
+				tempTrace = traceCapture.stop();
+				FileUtils.copyFile(tempTrace, traceFile.getFile());
+				
+				exeLogger.logFile("Trace is generated", LogLevel.INFO, traceFile);
+			}catch(Exception ex)
+			{
+				exeLogger.warn("Tracing could not be finalized. Error: {}", "" + ex);
+			}finally
+			{
+				if(tempTrace != null)
 				{
-					browserContext.tracing().stop(new Tracing.StopOptions()
-							.setPath(traceFile.getFile().toPath()));
-					
-					exeLogger.logFile("Trace is generated", LogLevel.INFO, traceFile);
-				}catch(Exception ex)
-				{
-					exeLogger.warn("Tracing could not be finalized. Error: {}", "" + ex);
+					tempTrace.delete();
 				}
 			}
 		}

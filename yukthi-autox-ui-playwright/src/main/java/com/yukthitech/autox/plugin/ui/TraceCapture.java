@@ -35,19 +35,23 @@ import com.yukthitech.utils.exceptions.InvalidStateException;
  */
 public class TraceCapture
 {
+	private final PlaywrightBrowser browser;
+
 	private final BrowserContext browserContext;
 
 	private final AtomicBoolean stopped = new AtomicBoolean(false);
 
 	private volatile File traceFile;
 
-	TraceCapture(BrowserContext browserContext)
+	TraceCapture(PlaywrightBrowser browser, BrowserContext browserContext)
 	{
+		this.browser = browser;
 		this.browserContext = browserContext;
-		browserContext.tracing().start(new Tracing.StartOptions()
+
+		browser.execute(() -> browserContext.tracing().start(new Tracing.StartOptions()
 				.setScreenshots(true)
 				.setSnapshots(true)
-				.setSources(true));
+				.setSources(true)));
 	}
 
 	/**
@@ -68,8 +72,10 @@ public class TraceCapture
 		try
 		{
 			tempFile = File.createTempFile("autox-trace-", ".zip");
-			browserContext.tracing().stop(new Tracing.StopOptions()
-					.setPath(tempFile.toPath()));
+			File finalTempFile = tempFile;
+
+			browser.execute(() -> browserContext.tracing().stop(new Tracing.StopOptions()
+					.setPath(finalTempFile.toPath())));
 			this.traceFile = tempFile;
 			return tempFile;
 		}catch(Exception ex)

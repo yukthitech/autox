@@ -15,7 +15,6 @@
  */
 package com.yukthitech.autox.plugin.ui.steps;
 
-import com.microsoft.playwright.Page;
 import com.yukthitech.autox.Executable;
 import com.yukthitech.autox.Group;
 import com.yukthitech.autox.Param;
@@ -88,11 +87,8 @@ public class RefreshStep extends AbstractPostCheckStep
 			{
 				exeLogger.trace("Performing refresh operation..");
 				
-				Page page = session.getPage(driverName);
-				page.reload();
-				
 				//refresh resets the frame context to main frame
-				session.setCurrentFrame(driverName, null);
+				session.ui(driverName).refresh();
 				
 				//wait for page refresh to complete
 				AutomationUtils.sleep(2000);

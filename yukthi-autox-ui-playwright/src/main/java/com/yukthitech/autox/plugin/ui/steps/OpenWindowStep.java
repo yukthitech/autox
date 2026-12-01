@@ -15,12 +15,9 @@
  */
 package com.yukthitech.autox.plugin.ui.steps;
 
-import java.util.Arrays;
-
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import com.microsoft.playwright.Page;
 import com.yukthitech.autox.Executable;
 import com.yukthitech.autox.Group;
 import com.yukthitech.autox.Param;
@@ -84,12 +81,9 @@ public class OpenWindowStep extends AbstractUiStep
 		exeLogger.trace("Opening window '{}' with url: {}", name, url);
 
 		PlaywrightPluginSession session = AutomationContext.getInstance().getExecutionContextManager().getPluginSession(PlaywrightPlugin.class);
-		Page page = session.getPage(driverName);
-		
 		String urlStr = String.valueOf(url);
 		
-		//script is wrapped in block, so that window object is not returned
-		page.evaluate("([url, winName]) => { window.open(url, winName); }", Arrays.asList(urlStr, name));
+		session.ui(driverName).openWindow(urlStr, name);
 		
 		boolean switched = UiAutomationUtils.waitWithPoll(() -> 
 		{

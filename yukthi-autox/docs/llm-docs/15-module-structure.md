@@ -82,7 +82,7 @@ Test XML locators (`id:`, `xpath:`, `css:`, …) and shared step tags (`ui-click
 ## Playwright plugin (default)
 
 ```xml
-<playwright-plugin maxSessions="3">
+<playwright-plugin action-timeout-millis="3000">
     <base-url>#{base.url}</base-url>
     <wrap:drivers>
         <driver name="autoxChrome" browser-type="chromium" default="true" headless="false"/>
@@ -92,8 +92,10 @@ Test XML locators (`id:`, `xpath:`, `css:`, …) and shared step tags (`ui-click
 
 - Java type: `com.yukthitech.autox.plugin.ui.PlaywrightPlugin`
 - Browser types: `chromium`, `firefox`, `webkit`
-- Optional driver fields: `channel`, `user-data-dir`, `download-folder`, `extra-arguments`, `slow-mo`, `default-page`
+- Plugin: `action-timeout-millis` (default `3000`); process pool `-Dautox.playwright.browserPoolSize` (default `1`)
+- Optional driver fields: `channel`, `download-folder`, `extra-arguments`, `slow-mo`, `default-page` (`user-data-dir` is not supported)
 - CLI: `-wd` / `--webdriver` selects a named driver
+- Shared warm browsers + isolated `UiWorkspace` (context) per plugin session/driver
 
 ### Playwright-only steps
 
@@ -106,10 +108,10 @@ Test XML locators (`id:`, `xpath:`, `css:`, …) and shared step tags (`ui-click
 
 | API | Description |
 |-----|-------------|
+| `PlaywrightPluginSession.ui()` | `UiWorkspace` for the default driver |
 | `PlaywrightPluginSession.extractHtmlSkeleton()` | Compact HTML skeleton of the active page (nested iframes + open shadow DOM) for LLM DOM / locator analysis |
-| `PlaywrightPluginSession.startNetworkMonitor()` | BrowserContext network monitor (`NetworkMonitor`) for request/response / API call analysis |
-| `PlaywrightPluginSession.waitForNetworkIdle(timeoutMillis)` | Wait for active page network idle (`LoadState.NETWORKIDLE`); returns `true` / `false` (timeout). Use after clicks or other actions that load a page or content |
-| `PlaywrightPluginSession.waitForSmartNetworkIdle(timeoutMillis, recordTimeoutMillis, ignoredPollingApiPatterns)` | Wait for non-polling `xhr`/`fetch` idle; ignore known poll URLs (Java regex `Set`); returns `Set<String>` of new poll URLs that started after `recordTimeoutMillis` |
+| `PlaywrightPluginSession.startNetworkMonitor()` | Context network monitor (`NetworkMonitor`) for request/response / API call analysis |
+| `PlaywrightPluginSession.waitForSmartNetworkIdle(timeoutMillis, recordTimeoutMillis, ignoredPollingApiPatterns)` | Poll-based wait for non-polling `xhr`/`fetch` idle; ignore known poll URLs (Java regex `Set`); returns `Set<String>` of new poll URLs that started after `recordTimeoutMillis` |
 | `PlaywrightPluginSession.startTracing()` | Playwright tracing handle (`TraceCapture`); `stop()` writes a temp zip for the consumer |
 
 Details and examples: [08-ui-automation.md](08-ui-automation.md).
@@ -151,5 +153,5 @@ Details and examples: [08-ui-automation.md](08-ui-automation.md).
 1. Depend on `yukthi-autox-all` **4.0.0-SNAPSHOT** (`type=pom`) unless you need a custom module set.
 2. Configure `<playwright-plugin>` for UI (not `<selenium-plugin>`, unless you opted into Selenium).
 3. Keep suite cleanup with `<s:ui-quit-session/>`.
-4. Use Playwright-only steps when you need MHTML or report-attached tracing; use `waitForNetworkIdle()` / `waitForSmartNetworkIdle()` / `startNetworkMonitor()` / `startTracing()` for Java-owned network wait, capture, or temp-file tracing.
+4. Use Playwright-only steps when you need MHTML or report-attached tracing; use `waitForSmartNetworkIdle()` / `startNetworkMonitor()` / `startTracing()` for Java-owned network wait, capture, or temp-file tracing.
 5. Never combine both UI modules on the classpath.

@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
-import com.microsoft.playwright.Page;
 import com.microsoft.playwright.PlaywrightException;
 import com.yukthitech.autox.ChildElement;
 import com.yukthitech.autox.Param;
@@ -33,8 +32,8 @@ import com.yukthitech.autox.plugin.ui.common.UiElement;
 import com.yukthitech.utils.exceptions.InvalidStateException;
 
 /**
- * Base or wrapper object to hold ui conditions. Conditions are evaluated using playwright waits 
- * (like page.waitForURL) where possible, other conditions are polled.
+ * Base or wrapper object to hold ui conditions. Conditions are polled on the caller thread
+ * (sleep between short playwright probes).
  * 
  * @author akiran
  */
@@ -101,14 +100,8 @@ public abstract class BaseConditions extends AbstractParentUiStep
 					break;
 				}
 				
-				try
-				{
-					//wait using page, so that playwright events (dialogs) can be processed during wait
-					session.getPage(driverName).waitForTimeout(gapMillis);
-				}catch(PlaywrightException ex)
-				{
-					UiAutomationUtils.waitFor(gapMillis);
-				}
+				//wait on caller thread (the next probe will process pending playwright events like dialogs) 
+				UiAutomationUtils.waitFor(gapMillis);
 			}
 			
 			throw new InvalidStateException("Timed out waiting for condition - {}{}", description, 
@@ -169,7 +162,7 @@ public abstract class BaseConditions extends AbstractParentUiStep
 	protected List<BaseCondition> conditions = new ArrayList<BaseCondition>();
 	
 	/**
-	 * Check which waits for page url, using playwright url wait.
+	 * Check which polls the page url (polling is done by the default await).
 	 */
 	private static class UrlCheck extends ConditionCheck
 	{
@@ -184,19 +177,7 @@ public abstract class BaseConditions extends AbstractParentUiStep
 		@Override
 		protected boolean isSatisfied(PlaywrightPluginSession session, String driverName, Object parentElement)
 		{
-			return urlPredicate.test(session.getPage(driverName).url());
-		}
-		
-		@Override
-		protected void await(PlaywrightPluginSession session, String driverName, Object parentElement, long timeoutMillis, long gapMillis)
-		{
-			try
-			{
-				session.getPage(driverName).waitForURL(urlPredicate, new Page.WaitForURLOptions().setTimeout(timeoutMillis));
-			}catch(PlaywrightException ex)
-			{
-				throw new InvalidStateException("Timed out waiting for condition - {}. Error: {}", toString(), ex.getMessage());
-			}
+			return urlPredicate.test(session.ui(driverName).url());
 		}
 	}
 	
@@ -240,7 +221,7 @@ public abstract class BaseConditions extends AbstractParentUiStep
 			@Override
 			protected boolean isSatisfied(PlaywrightPluginSession session, String driverName, Object parentElement)
 			{
-				return expected.equals(session.getPage(driverName).title());
+				return expected.equals(session.ui(driverName).title());
 			}
 		};
 		
@@ -262,7 +243,7 @@ public abstract class BaseConditions extends AbstractParentUiStep
 			@Override
 			protected boolean isSatisfied(PlaywrightPluginSession session, String driverName, Object parentElement)
 			{
-				String title = session.getPage(driverName).title();
+				String title = session.ui(driverName).title();
 				return title != null && title.contains(expected);
 			}
 		};
