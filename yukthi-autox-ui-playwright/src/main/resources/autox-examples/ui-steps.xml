@@ -196,6 +196,26 @@
 		</example>
 	</collection>
 
+	<collection name="com.yukthitech.autox.plugin.ui.steps.CaptureNetworkStep">
+		<example>
+			<description>Capturing xhr/fetch network calls for ui steps execution</description>
+			
+			<content><![CDATA[
+				<s:ui-capture-network file-name="filledForm-apis.zip">
+					<s:ui-goto-page uri="/form.html" />
+					<s:ui-fill-form locator="id:sampleForm">
+						<data>
+							{
+								"name": "kranthi",
+								"id:genderDropDown": "male"
+							}
+						</data>
+					</s:ui-fill-form>
+				</s:ui-capture-network>
+			]]></content>
+		</example>
+	</collection>
+
 	<collection name="com.yukthitech.autox.test.ui.steps.SwitchWindow">
 		<example>
 			<description>Switching between browser windows</description>
@@ -281,6 +301,28 @@
 				<s:ui-execute-js>
 					<script>
 						document.getElementById("changeByJs").click()
+					</script>
+				</s:ui-execute-js>
+			]]></content>
+		</example>
+		<example>
+			<description>Invoke an AJAX/fetch API call inside the browser and store the response</description>
+			
+			<content><![CDATA[
+				<s:ui-execute-js result-attribute="apiResponse">
+					<script>
+						return fetch('/api/users/1', {
+							method: 'GET',
+							headers: { 'Accept': 'application/json' }
+						})
+						.then(function(res) {
+							return res.json().then(function(body) {
+								return {
+									status: res.status,
+									body: body
+								};
+							});
+						});
 					</script>
 				</s:ui-execute-js>
 			]]></content>

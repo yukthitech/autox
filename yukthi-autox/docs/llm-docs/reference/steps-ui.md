@@ -52,6 +52,40 @@ Auto-generated reference for `Group.Ui` steps. Use step tags with the `s:` names
 ```
 
 
+### s:ui-capture-network
+
+- **Title**: ui capture network
+- **Group**: Ui
+- **Description**: Captures xhr/fetch network calls for all the steps under current step into a zip of JSON + body files
+- **Java type**: `com.yukthitech.autox.plugin.ui.steps.CaptureNetworkStep`
+- **Required plugins**: PlaywrightPlugin
+
+**Attributes:**
+
+- `disable-logging` — Flag indicating if logging has to be disabled for current step. Default: false Type: `boolean`
+- `driver-name` — Name of the driver to be used for the step. Defaults to default driver. Type: `java.lang.String`
+- `file-name` (mandatory) — Name of the network capture zip file to be created. .zip extension is appended if needed. Type: `java.lang.Object`
+- `steps` (mandatory) — Group of steps/validations to be executed while network capture is active. Type: `java.util.List<com.yukthitech.autox.IStep>`
+
+**Example:**
+
+*Capturing xhr/fetch network calls for ui steps execution*
+
+```xml
+<s:ui-capture-network file-name="filledForm-apis.zip">
+					<s:ui-goto-page uri="/form.html" />
+					<s:ui-fill-form locator="id:sampleForm">
+						<data>
+							{
+								"name": "kranthi",
+								"id:genderDropDown": "male"
+							}
+						</data>
+					</s:ui-fill-form>
+				</s:ui-capture-network>
+```
+
+
 ### s:ui-click
 
 - **Title**: ui click
@@ -162,7 +196,7 @@ Auto-generated reference for `Group.Ui` steps. Use step tags with the `s:` names
 
 - **Title**: ui execute js
 - **Group**: Ui
-- **Description**: Can be used to execute js code. If the result needs to be set on context, from js code 'return' should be used to return approp value.
+- **Description**: Can be used to execute js code in the browser (including in-page AJAX/fetch). If the result needs to be set on context, from js code 'return' should be used to return approp value. Returned Promises are awaited.
 - **Java type**: `com.yukthitech.autox.plugin.ui.steps.UiExecuteJsStep`
 - **Required plugins**: PlaywrightPlugin
 
@@ -172,6 +206,8 @@ Auto-generated reference for `Group.Ui` steps. Use step tags with the `s:` names
 - `driver-name` — Name of the driver to be used for the step. Defaults to default driver. Type: `java.lang.String`
 - `result-attribute` — If specified, the result of the js execution (returned by 'return' statement) will be stored with this name on context. Default: null Type: `java.lang.String`
 - `script` (mandatory) — Script to execute Type: `java.lang.String`
+
+For in-browser AJAX/fetch patterns, see [08-ui-automation.md](../08-ui-automation.md#in-browser-ajax--fetch-calls).
 
 ### s:ui-fill-form
 

@@ -284,6 +284,7 @@ For report-only artifacts without Java, keep using `s:ui-log-screen-shot` / `s:u
 | `switchToWindow` / `closeWindow` | Multi-window control |
 | `findVisibleElements(locator, parentElement, driverName)` | All matches for an AutoX locator; returns `ElementMatches` (total count, visible count, visible `UiElement` list). Optional parent is a prefix expression. `driverName` null uses the default driver |
 | `startNetworkMonitor()` / `(driverName)` | `NetworkMonitor` — request/response / API calls; `close()` when done |
+| `startNetworkCapture()` / `(driverName)` | `NetworkCapture` — xhr/fetch JSON + body files; `finish()` writes a temp `.zip` |
 | `waitForSmartNetworkIdle(timeoutMillis, recordTimeoutMillis, ignoredPollingApiPatterns)` | Poll-based wait for non-polling `xhr`/`fetch` idle. Returns `Set<String>` of new poll URLs that **started after** `recordTimeoutMillis` |
 | `startTracing()` / `(driverName)` | `TraceCapture` — `stop()` writes a temp trace `.zip` |
 | `getDownloadFolder` / `cleanDownloadFolder` / `isDownloadsSupported` | Download directory helpers |

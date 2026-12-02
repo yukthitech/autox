@@ -996,6 +996,15 @@ public class UiWorkspace
 	}
 
 	/**
+	 * Starts xhr/fetch network capture on this workspace's browser context.
+	 * Caller must {@link NetworkCapture#finish()} when finished to write the zip.
+	 */
+	public NetworkCapture startNetworkCapture()
+	{
+		return new NetworkCapture(browser, context);
+	}
+
+	/**
 	 * Starts playwright tracing on this workspace's browser context. Only one active trace per context.
 	 */
 	public TraceCapture startTracing()

@@ -190,6 +190,28 @@ public class PlaywrightPluginSession extends AbstractPluginSession<PlaywrightPlu
 	}
 
 	/**
+	 * Starts xhr/fetch network capture on the default driver's browser context.
+	 * Call {@link NetworkCapture#finish()} when finished to write the zip.
+	 */
+	public NetworkCapture startNetworkCapture()
+	{
+		return startNetworkCapture(null);
+	}
+
+	/**
+	 * Starts xhr/fetch network capture on the specified driver's browser context.
+	 * Each call is written as JSON metadata plus external body files; {@link NetworkCapture#finish()}
+	 * zips the capture directory.
+	 *
+	 * @param driverName driver name; null uses the default driver
+	 * @return capture handle; call {@link NetworkCapture#finish()} to finalize the temp zip
+	 */
+	public NetworkCapture startNetworkCapture(String driverName)
+	{
+		return ui(driverName).startNetworkCapture();
+	}
+
+	/**
 	 * Waits for meaningful (non-polling) API network activity on the default driver's browser context
 	 * to become idle. See {@link UiWorkspace#waitForSmartNetworkIdle(long, long, Set)}.
 	 *

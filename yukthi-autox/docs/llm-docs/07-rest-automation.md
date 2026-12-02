@@ -122,6 +122,10 @@ Define events in a `<function>` and reference from plugin config. See [reference
 <s:assert-equals actual="attr: response" expected="json: ${attr.expectedPayload}"/>
 ```
 
+## In-browser AJAX vs REST steps
+
+`s:rest-invoke-*` runs from the AutoX process and does **not** share the browser's cookies or page origin. To call an API **from inside the open browser page** (same session/auth as the UI), use `s:ui-execute-js` with `fetch` / `$.ajax` — see [08-ui-automation.md](08-ui-automation.md#in-browser-ajax--fetch-calls).
+
 ## Step reference
 
 See [reference/steps-rest-api.md](reference/steps-rest-api.md) for all REST steps (`s:rest-invoke-get`, `s:rest-invoke-post`, `s:rest-invoke-put`, `s:rest-invoke-delete`, multipart variants, etc.).

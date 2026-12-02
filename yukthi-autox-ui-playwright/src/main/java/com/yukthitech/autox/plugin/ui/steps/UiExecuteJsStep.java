@@ -32,7 +32,7 @@ import com.yukthitech.utils.exceptions.InvalidArgumentException;
  * @author akiran
  */
 @Executable(name = "uiExecuteJs", group = Group.Ui, requiredPluginTypes = PlaywrightPlugin.class, 
-	message = "Can be used to execute js code. If the result needs to be set on context, from js code 'return' should be used to return approp value.")
+	message = "Can be used to execute js code in the browser (including in-page AJAX/fetch). If the result needs to be set on context, from js code 'return' should be used to return approp value. Returned Promises are awaited.")
 public class UiExecuteJsStep extends AbstractUiStep
 {
 	private static final long serialVersionUID = 1L;

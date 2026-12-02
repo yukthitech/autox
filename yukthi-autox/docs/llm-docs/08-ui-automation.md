@@ -324,9 +324,19 @@ See also [16-local-process-session.md](16-local-process-session.md).
         <data>{"name": "kranthi", "id:genderDropDown": "male"}</data>
     </s:ui-fill-form>
 </s:ui-capture-tracing>
+
+<!-- xhr/fetch network capture zip (per-call JSON + external body files). Playwright-only. -->
+<s:ui-capture-network file-name="filledForm-apis.zip">
+    <s:ui-goto-page uri="/form.html"/>
+    <s:ui-fill-form locator="id:sampleForm">
+        <data>{"name": "kranthi", "id:genderDropDown": "male"}</data>
+    </s:ui-fill-form>
+</s:ui-capture-network>
 ```
 
 Open a tracing zip with the [Playwright Trace Viewer](https://playwright.dev/docs/trace-viewer).
+
+The network capture zip contains one `NNNNN.json` metadata file per xhr/fetch call plus external `NNNNN-request.body` / `NNNNN-response.body` files when bodies exist. Unfinished calls are written with `apiEnded=false` and `endTime=null`.
 
 ### Playwright-only steps
 
@@ -334,6 +344,7 @@ Open a tracing zip with the [Playwright Trace Viewer](https://playwright.dev/doc
 |------|---------|
 | `s:ui-log-html-snapshot` | Save current page as MHTML in the log (`name`, optional `message`, `level`) |
 | `s:ui-capture-tracing` | Wrap child steps; write a Playwright `.zip` trace to the log (`name`) |
+| `s:ui-capture-network` | Wrap child steps; write xhr/fetch capture `.zip` to the log (`file-name`) |
 
 ## Smart wait for network idle (ignore polling APIs)
 
@@ -393,9 +404,15 @@ Set<String> newPolling = ui.waitForSmartNetworkIdle(
 
 In-process / host embedding: call only from an **execution thread** — see [16-local-process-session.md](16-local-process-session.md).
 
+## Network capture (XML step)
+
+Prefer **`s:ui-capture-network`** when xhr/fetch calls during nested steps should be attached to the AutoX execution log as a zip (`file-name`). Each call is one JSON file plus external raw body files.
+
+Prefer **`startNetworkMonitor()`** (below) when Java code needs live `Request`/`Response` objects without writing a report zip. Prefer **`startNetworkCapture()`** when Java should own the temp zip (`NetworkCapture.finish()`).
+
 ## Network monitor (Java API)
 
-For lightweight **network-only** capture (APIs during a click/navigation), use `PlaywrightPluginSession.startNetworkMonitor()` — not an XML step. Prefer this over `s:ui-capture-tracing` when you only need request/response analysis, not a full Trace Viewer zip. For idle waits after an action, prefer `waitForSmartNetworkIdle(...)`.
+For lightweight **in-memory** network capture (APIs during a click/navigation), use `PlaywrightPluginSession.startNetworkMonitor()` — not an XML step. Prefer this over `s:ui-capture-tracing` when you only need live request/response analysis, not a Trace Viewer zip or report-attached capture. For idle waits after an action, prefer `waitForSmartNetworkIdle(...)`.
 
 Listeners are registered on the **browser context** (all pages/tabs of that driver).
 
@@ -484,6 +501,8 @@ Open the zip with the [Playwright Trace Viewer](https://playwright.dev/docs/trac
 
 ## JavaScript execution
 
+Use `s:ui-execute-js` to run JavaScript in the current browser page/frame. Use a `return` statement when you need the result on the context via `result-attribute`.
+
 ```xml
 <s:ui-execute-js>
     <script>
@@ -491,6 +510,69 @@ Open the zip with the [Playwright Trace Viewer](https://playwright.dev/docs/trac
     </script>
 </s:ui-execute-js>
 ```
+
+### In-browser AJAX / fetch calls
+
+There is no dedicated AJAX step. To invoke an API **from inside the browser** (same cookies, auth, CSRF tokens, and origin as the open page), run `fetch`, `XMLHttpRequest`, or `$.ajax` via `s:ui-execute-js`.
+
+Returned Promises are awaited, so you can `return fetch(...).then(...)` and store the resolved value with `result-attribute`. Prefer relative URLs so the call stays on the same origin as the open page.
+
+**GET example:**
+
+```xml
+<s:ui-execute-js result-attribute="apiResponse">
+    <script>
+        return fetch('/api/users/1', {
+            method: 'GET',
+            headers: { 'Accept': 'application/json' }
+        })
+        .then(function(res) {
+            return res.json().then(function(body) {
+                return {
+                    status: res.status,
+                    body: body
+                };
+            });
+        });
+    </script>
+</s:ui-execute-js>
+
+<s:assert-equals actual="${attr.apiResponse.status}" expected="200"/>
+```
+
+**POST example:**
+
+```xml
+<s:ui-execute-js result-attribute="saveResult">
+    <script>
+        return fetch('/api/users', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({ name: 'Kranthi', role: 'admin' })
+        })
+        .then(function(res) { return res.json(); });
+    </script>
+</s:ui-execute-js>
+```
+
+If the page already loads jQuery:
+
+```xml
+<s:ui-execute-js result-attribute="ajaxResult">
+    <script>
+        return $.ajax({
+            url: '/api/users/1',
+            method: 'GET',
+            dataType: 'json'
+        });
+    </script>
+</s:ui-execute-js>
+```
+
+Use this approach when the call must share the browser session. For API calls from AutoX itself (outside the browser), use `s:rest-invoke-*` steps instead — see [07-rest-automation.md](07-rest-automation.md).
 
 ## Suite cleanup
 

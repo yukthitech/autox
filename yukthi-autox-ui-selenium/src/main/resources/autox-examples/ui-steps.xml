@@ -255,5 +255,23 @@
 				</s:ui-execute-js>
 			]]></content>
 		</example>
+		<example>
+			<description>Invoke an AJAX API call inside the browser and store the response (sync XHR; Selenium executeScript does not await Promises)</description>
+			
+			<content><![CDATA[
+				<s:ui-execute-js result-attribute="apiResponse">
+					<script>
+						var xhr = new XMLHttpRequest();
+						xhr.open('GET', '/api/users/1', false);
+						xhr.setRequestHeader('Accept', 'application/json');
+						xhr.send(null);
+						return {
+							status: xhr.status,
+							body: JSON.parse(xhr.responseText)
+						};
+					</script>
+				</s:ui-execute-js>
+			]]></content>
+		</example>
 	</collection>
 </examples>
