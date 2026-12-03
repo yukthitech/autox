@@ -16,9 +16,9 @@ Use AutoX as an in-process library (not only via `AutomationLauncher` CLI). A ho
 
 - **`AutomationContext` is thread-bound** (`ThreadLocal` via `AutomationContext.getInstance()`), not a process-wide singleton. Concurrent `AutoxSession`s are allowed on **different threads** (or dedicated interactive workers). A second `start` on a thread that already has a bound context throws; close (or use another thread) first.
 - Always **`close()`** the session (prefer try-with-resources). Closing resets plugins/browsers and clears the thread binding; it does **not** call `System.exit`.
-- **Interactive** (`startInteractive`): a dedicated worker keeps a **live executor**; plugin/browser sessions stay checked out until `close()` (not returned to the pool between calls). Host threads may call `runFunction` / `executeSteps` / `getPluginSession`; work is serialized onto that worker. The host thread itself is **not** bound to the context — use `session.getAutomationContext()` / session APIs.
+- **Interactive** (`startInteractive`): a dedicated worker keeps a **live executor**; plugin/browser sessions stay checked out until `close()` (not returned to the pool between calls). Host threads may call `runFunction` / `executeSteps` / `getPluginSession` / `execute`; work is serialized onto that worker. The host thread itself is **not** bound to the context — use `session.execute(...)` for execution-scoped work (attributes, etc.) and `getPluginSession(...).execute` for plugin ops. `getAutomationContext()` returns a context reference usable for host-safe lookups (e.g. `getGlobalFunction`), but not for execution-scoped APIs on the host thread.
 - **Normal / CLI** (`start(..., eventManager)`): suite executors use the plugin **pool**. Parallel pool workers inherit the parent context via `AutomationContext.inheritContext`. `runFunction`, `executeSteps`, and `getPluginSession` are **not** available (throw `InvalidStateException`).
-- Use `getPluginSession(...).execute(ui -> ...)` for Playwright APIs from any host thread (marshaled onto the interactive worker).
+- Use `session.execute(ctx -> ...)` for execution-bound context access from any host thread, and `getPluginSession(...).execute(ui -> ...)` for Playwright APIs (both marshal onto the interactive worker).
 
 ## Multi-session in one JVM
 
@@ -94,6 +94,8 @@ latch.await();
 
 Interactive multi-session is the same isolation model: one `startInteractive` per thread/worker, distinct `-rf` when reporting is enabled.
 
+**Log identity (thread name / MDC):** each interactive session’s worker defaults to the shared name `autox-interactive`. Autox does **not** auto-unique it. When several interactive sessions run in one JVM, rename the worker and/or set Log4j `ThreadContext` early via `session.execute` so Autox logs for later `runFunction` / `executeSteps` are distinguishable — see [Accessing context and plugins](#accessing-context-and-plugins).
+
 ## Reports (interactive)
 
 - Pass **`-rf` / `--reports-folder`** to enable HTML reporting. On `close()`, AutoX writes `index.html`, `test-results.json`, and step logs under that folder (folder is locked then cleaned at session start, same as CLI).
@@ -118,6 +120,9 @@ String[] args = {
 
 try (AutoxSession session = AutoxSession.startInteractive(ContentStream.fromFile(appConfig), args))
 {
+    // optional: rename worker / set MDC for multi-session log identity (see Accessing context)
+    // session.execute(ctx -> { Thread.currentThread().setName("autox-embed-1"); return null; });
+
     // load + run (see below)
     // close() generates report when -rf was set
 }
@@ -179,7 +184,7 @@ Notes:
 
 - Functions must already be loaded (`loadTestSuiteFiles` or `loadXml` / `executeSteps` that registered them).
 - Multiple `runFunction` calls **without** `close()` reuse the same plugins and browser sessions.
-- Per-invocation execution attributes are **not** automatically shared across calls. Use `session.getAutomationContext().setGlobalAttribute(name, value)` when you need cross-function sharing.
+- Per-invocation execution attributes are **not** automatically shared across calls. Use globals when you need cross-function sharing (`session.getAutomationContext().setGlobalAttribute(name, value)` is host-safe; `session.execute(ctx -> { ctx.setGlobalAttribute(...); return null; })` is also fine).
 - If the function ends in an error status, `runFunction` throws `InvalidStateException`.
 - Unknown function name → `InvalidArgumentException`.
 - Function meta-data (`<description>`, `<return-description>`, `<param-def>`, and custom `<meta-data>`) is ignored at runtime; inspect it on the loaded `Function` (e.g. `getGlobalFunction(name).getDescription()`, `getMetaData()`) when the host needs docs or classification. See [09-functions-and-reuse.md](09-functions-and-reuse.md#function-meta-data).
@@ -229,13 +234,57 @@ Empty step XML or no executable steps (and no reload) → `InvalidArgumentExcept
 
 ## Accessing context and plugins
 
+Interactive hosts are **not** bound to `AutomationContext` on the caller thread. Prefer `session.execute` for anything that needs the live executor’s ThreadLocal (execution attributes, plugin stack). Do **not** capture or return `AutomationContext` from `execute` for later use on the host — return extracted values only.
+
+### Read execution attributes from the host
+
+`session.getAutomationContext().getAttribute(...)` on the **host** thread throws `NonExecutionThreadException` (the reference was fetched on the worker, but the attribute call runs on the host). Marshaling keeps the work on the interactive worker:
+
 ```java
-AutomationContext ctx = session.getAutomationContext();
+session.runFunction("checkout");
+Object total = session.execute(ctx -> ctx.getAttribute("orderTotal"));
+```
 
-// After / during execution (attributes set by steps)
-Object attr = ctx.getAttribute("sumResult");
-ctx.setGlobalAttribute("sharedFlag", true);
+### Host-safe vs execution-scoped APIs
 
+| Via host thread | Safe examples | Unsafe on host (use `session.execute`) |
+|-----------------|---------------|----------------------------------------|
+| `session.getAutomationContext()` | `getGlobalFunction`, `getReportFolder`, `setGlobalAttribute` / `getGlobalAttribute` | `getAttribute`, `setAttribute`, `getAttributeMap`, plugin-session stack APIs |
+
+```java
+// Host-safe lookup (no live-executor ThreadLocal required)
+Function fn = session.getAutomationContext().getGlobalFunction("login");
+session.getAutomationContext().setGlobalAttribute("sharedFlag", true);
+
+// Execution-scoped — must run on the interactive worker
+Object attr = session.execute(ctx -> ctx.getAttribute("sumResult"));
+```
+
+### Multi-session log identity (thread name + MDC)
+
+Default interactive worker name is `autox-interactive` for every session. Autox does not rename it or set MDC. Configure identity **early** after `startInteractive` so later Autox work on that same long-lived worker inherits the name / ThreadContext:
+
+```java
+String sessionLabel = "checkout-1";
+
+try (AutoxSession session = AutoxSession.startInteractive(ContentStream.fromFile(appConfig), args))
+{
+    session.execute(ctx -> {
+        Thread.currentThread().setName("autox-" + sessionLabel);
+        org.apache.logging.log4j.ThreadContext.put("autoxSession", sessionLabel);
+        return null;
+    });
+
+    session.loadXml(...);
+    session.runFunction("login");  // Autox logs use renamed worker + MDC
+}
+// If you put ThreadContext keys, clear them on the worker at close if your host requires it:
+// session.execute(ctx -> { ThreadContext.remove("autoxSession"); return null; });
+```
+
+### Plugin session handle
+
+```java
 // Interactive only — handle marshals onto the live worker:
 String mhtml = session.getPluginSession(PlaywrightPlugin.class)
         .execute(ui -> ui.captureHtmlSnapshot());
@@ -508,6 +557,6 @@ After close, `AutomationContext.getInstance()` is cleared on the bound thread so
 
 In the AutoX repo:
 
-- `TAutoxSession` — `startInteractive`, child-thread UI/snapshot/`runFunction`, Default rejects interactive APIs
+- `TAutoxSession` — `startInteractive`, `session.execute` attribute fetch / worker rename, child-thread UI/snapshot/`runFunction`, Default rejects interactive APIs
 - `TAutoxDebugSession` — in-process pause/resume and `evalWhilePaused`
 - `TAutomation#testParallelExecution` — two concurrent `AutomationLauncher.main` runs against `ui-parallel-test-suites` / `app-configuration-ui-parallel.xml`

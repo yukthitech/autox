@@ -19,6 +19,7 @@ import java.io.File;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections.CollectionUtils;
@@ -39,7 +40,6 @@ import com.yukthitech.autox.interactive.InteractiveXmlSupport;
 import com.yukthitech.autox.interactive.StepHolder;
 import com.yukthitech.autox.plugin.IPlugin;
 import com.yukthitech.autox.plugin.IPluginSession;
-import com.yukthitech.autox.test.Function;
 import com.yukthitech.autox.test.FunctionParam;
 import com.yukthitech.autox.test.FunctionRef;
 import com.yukthitech.utils.exceptions.InvalidArgumentException;
@@ -56,7 +56,8 @@ import com.yukthitech.utils.exceptions.InvalidStateException;
  * <b>Interactive embed</b> ({@link #startInteractive}): {@link InteractiveContextWrapper} keeps a
  * live executor on one worker thread so the same plugin/browser session stays checked out until
  * {@link #close()} (debug-style). Host threads may call interactive APIs; work is marshaled onto
- * that worker. Use {@link IPluginSessionHandle#execute} for Playwright capture/ops.
+ * that worker. Use {@link #execute} for execution-bound context work (attributes, thread name / MDC)
+ * and {@link IPluginSessionHandle#execute} for Playwright capture/ops.
  * When {@code -rf} is set, {@link #close()} generates an HTML report for all
  * {@link #runFunction} / {@link #executeSteps} invocations; omit {@code -rf} for Log4j-only logging.
  * The report folder is exclusively locked for the session lifetime (concurrent sessions need
@@ -67,10 +68,12 @@ import com.yukthitech.utils.exceptions.InvalidStateException;
  * <b>Thread-bound context:</b> {@link AutomationContext} is published via {@link ThreadLocal}
  * ({@link AutomationContext#getInstance()}) on the execution / interactive-worker thread.
  * Concurrent sessions on different threads are allowed. Parallel pool workers inherit the parent
- * context via {@link AutomationContext#inheritContext}. Interactive hosts must use this session
- * API (e.g. {@link #getAutomationContext()}); the caller thread is not bound to the context.
- * Each session uses a UUID subfolder under the configured work-directory base (base contents are
- * never cleared); that subfolder is deleted when the session closes.
+ * context via {@link AutomationContext#inheritContext}. Interactive hosts are not bound to the
+ * context on the caller thread — use {@link #execute} for execution-scoped APIs (attributes,
+ * plugin stack); {@link #getAutomationContext()} is fine for host-safe lookups such as
+ * {@link AutomationContext#getGlobalFunction}. Each session uses a UUID subfolder under the
+ * configured work-directory base (base contents are never cleared); that subfolder is deleted
+ * when the session closes.
  * </p>
  * <p>
  * <b>Multi-session in one JVM:</b> callers must use distinct mock-server and debug-server ports
@@ -86,8 +89,13 @@ import com.yukthitech.utils.exceptions.InvalidStateException;
  * <pre>
  * try (AutoxSession session = AutoxSession.startInteractive(ContentStream.fromFile(appConfigFile), args))
  * {
+ *     session.execute(ctx -&gt; {
+ *         Thread.currentThread().setName("autox-checkout");
+ *         return null;
+ *     });
  *     session.loadXml(ContentStream.fromString(suiteXml, "host:checkout-flow.xml"));
  *     session.runFunction("login");
+ *     Object flag = session.execute(ctx -&gt; ctx.getAttribute("ready"));
  *     String mhtml = session.getPluginSession(PlaywrightPlugin.class)
  *             .execute(ui -&gt; ui.captureHtmlSnapshot());
  * }
@@ -198,10 +206,44 @@ public class AutoxSession implements AutoCloseable
 		}
 	}
 	
+	/**
+	 * Returns the session {@link AutomationContext}. On interactive sessions the reference is
+	 * obtained on the worker but returned to the caller thread — do <b>not</b> call
+	 * execution-scoped APIs (e.g. {@link AutomationContext#getAttribute}) on the host thread;
+	 * use {@link #execute} instead. Host-safe examples: {@link AutomationContext#getGlobalFunction},
+	 * {@link AutomationContext#getReportFolder}.
+	 */
 	public AutomationContext getAutomationContext()
 	{
 		ensureOpen();
 		return contextWrapper.execute(ctx -> ctx);
+	}
+	
+	/**
+	 * Runs {@code func} with this session's {@link AutomationContext}. On interactive sessions,
+	 * work is marshaled onto the live worker thread (same as {@link IPluginSessionHandle#execute}).
+	 * On normal / CLI sessions, {@code func} runs on the caller thread.
+	 * <p>
+	 * Use this to read/write execution-scoped state (attributes, etc.) from a host thread, and
+	 * optionally to rename the interactive worker ({@link Thread#setName}) or set Log4j
+	 * {@code ThreadContext} / MDC so multi-session Autox logs are distinguishable. Do not
+	 * capture or return the {@link AutomationContext} for later use on another thread — return
+	 * extracted values only.
+	 * </p>
+	 *
+	 * @param func work that receives the session context
+	 * @return result of {@code func}
+	 */
+	public <T> T execute(Function<AutomationContext, T> func)
+	{
+		ensureOpen();
+		
+		if(func == null)
+		{
+			throw new InvalidArgumentException("Execute function cannot be null");
+		}
+		
+		return contextWrapper.execute(func);
 	}
 	
 	/**
@@ -364,7 +406,7 @@ public class AutoxSession implements AutoCloseable
 		
 		return contextWrapper.execute(ctx ->
 		{
-			Function function = ctx.getGlobalFunction(name);
+			com.yukthitech.autox.test.Function function = ctx.getGlobalFunction(name);
 			
 			if(function == null)
 			{

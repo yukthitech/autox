@@ -16,6 +16,7 @@
 package com.yukthitech.autox.plugin.ui;
 
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -49,11 +50,15 @@ final class PlaywrightBrowser
 
 	private final ExecutorService worker;
 
+	private final CountDownLatch readyLatch = new CountDownLatch(1);
+
 	private volatile Thread workerThread;
 
 	private Playwright playwright;
 
 	private Browser browser;
+
+	private volatile Throwable launchError;
 
 	private volatile boolean closed;
 
@@ -72,9 +77,10 @@ final class PlaywrightBrowser
 			}
 		});
 
-		try
+		// Non-blocking: launch runs on the dedicated worker so multiple browsers can start in parallel.
+		execute(() ->
 		{
-			execute(() ->
+			try
 			{
 				playwright = Playwright.create();
 				BrowserType browserType = resolveBrowserType(playwright, launchSpec.getBrowserType());
@@ -96,17 +102,42 @@ final class PlaywrightBrowser
 				browser = browserType.launch(options);
 				logger.info("Launched Playwright browser for {}", launchSpec);
 				return null;
-			});
-		}catch(RuntimeException ex)
-		{
-			closeQuietly();
-			throw ex;
-		}
+			}catch(Throwable ex)
+			{
+				// Do not rethrow: constructor uses wait=false and never joins the Future.
+				launchError = ex;
+				return null;
+			}finally
+			{
+				readyLatch.countDown();
+			}
+		}, false);
 	}
 
 	LaunchSpec getLaunchSpec()
 	{
 		return launchSpec;
+	}
+
+	/**
+	 * Blocks until async constructor launch completes. Rethrows launch failure after best-effort close.
+	 */
+	void awaitReady()
+	{
+		try
+		{
+			readyLatch.await();
+		}catch(InterruptedException ex)
+		{
+			Thread.currentThread().interrupt();
+			throw new InvalidStateException("Interrupted while waiting for Playwright browser launch", ex);
+		}
+
+		if(launchError != null)
+		{
+			closeQuietly();
+			throwLaunchFailure(launchError);
+		}
 	}
 
 	BrowserContext newContext(boolean headless, double actionTimeoutMillis)
@@ -130,6 +161,16 @@ final class PlaywrightBrowser
 
 	<T> T execute(Supplier<T> action)
 	{
+		return execute(action, true);
+	}
+
+	private <T> T execute(Supplier<T> action, boolean wait)
+	{
+		if(wait)
+		{
+			awaitReady();
+		}
+
 		ensureOpen();
 
 		Thread current = Thread.currentThread();
@@ -149,6 +190,11 @@ final class PlaywrightBrowser
 			}
 		});
 
+		if(!wait)
+		{
+			return null;
+		}
+
 		try
 		{
 			return future.get();
@@ -158,19 +204,8 @@ final class PlaywrightBrowser
 			throw new InvalidStateException("Interrupted while executing on Playwright browser thread", ex);
 		}catch(ExecutionException ex)
 		{
-			Throwable cause = ex.getCause();
-
-			if(cause instanceof RuntimeException)
-			{
-				throw (RuntimeException) cause;
-			}
-
-			if(cause instanceof Error)
-			{
-				throw (Error) cause;
-			}
-
-			throw new InvalidStateException("Playwright browser thread execution failed", cause);
+			throwLaunchFailure(ex.getCause());
+			return null; // unreachable
 		}
 	}
 
@@ -264,6 +299,21 @@ final class PlaywrightBrowser
 		{
 			throw new InvalidStateException("PlaywrightBrowser is already closed");
 		}
+	}
+
+	private static void throwLaunchFailure(Throwable cause)
+	{
+		if(cause instanceof RuntimeException)
+		{
+			throw (RuntimeException) cause;
+		}
+
+		if(cause instanceof Error)
+		{
+			throw (Error) cause;
+		}
+
+		throw new InvalidStateException("Playwright browser thread execution failed", cause);
 	}
 
 	private static BrowserType resolveBrowserType(Playwright playwright, String type)

@@ -498,6 +498,41 @@ public class TAutoxSession extends BaseTestCases
 		Assert.assertNull(AutomationContext.getInstance());
 	}
 	
+	@Test
+	public void testExecuteReadsAttributeAndRenamesWorker() throws Exception
+	{
+		String workerName = "autox-session-execute-test";
+		
+		try (AutoxSession session = AutoxSession.startInteractive(ContentStream.fromFile(APP_CONFIG),
+				sessionArgs("./output/session-execute-attr")))
+		{
+			session.execute(ctx ->
+			{
+				Thread.currentThread().setName(workerName);
+				return null;
+			});
+			
+			session.loadXml(ContentStream.fromString(
+					"<testData xmlns:s=\"http://autox.yukthitech.com/steps\">\n"
+					+ "  <function name=\"sessionExecuteSum\">\n"
+					+ "    <s:set expression=\"sumResult\" value=\"expr: param.a + param.b | int: $\"/>\n"
+					+ "  </function>\n"
+					+ "</testData>",
+					"host:session-execute-attr.xml"));
+			
+			Map<String, Object> params = new HashMap<>();
+			params.put("a", 11);
+			params.put("b", 31);
+			Assert.assertNull(session.runFunction("sessionExecuteSum", params));
+			
+			Object sum = session.execute(ctx -> ctx.getAttribute("sumResult"));
+			Assert.assertEquals(sum, 42);
+			
+			String nameAfterRun = session.execute(ctx -> Thread.currentThread().getName());
+			Assert.assertEquals(nameAfterRun, workerName);
+		}
+	}
+	
 	@FunctionalInterface
 	private interface ChildWork
 	{

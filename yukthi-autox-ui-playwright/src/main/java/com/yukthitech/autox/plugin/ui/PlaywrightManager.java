@@ -179,6 +179,7 @@ public final class PlaywrightManager
 		BrowserPool(LaunchSpec launchSpec, int size)
 		{
 			logger.info("Creating Playwright browser pool size={} for {}", size, launchSpec);
+			long startMillis = System.currentTimeMillis();
 
 			try
 			{
@@ -186,11 +187,23 @@ public final class PlaywrightManager
 				{
 					browsers.add(new PlaywrightBrowser(launchSpec));
 				}
+
+				for(PlaywrightBrowser browser : browsers)
+				{
+					browser.awaitReady();
+				}
+
+				logger.info("Playwright browser pool ready size={} for {} in {} ms",
+						size, launchSpec, System.currentTimeMillis() - startMillis);
 			}catch(RuntimeException ex)
 			{
 				// roll back any browsers already launched so a failed pool create leaves none orphaned
 				close();
 				throw ex;
+			}catch(Error err)
+			{
+				close();
+				throw err;
 			}
 		}
 

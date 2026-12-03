@@ -45,21 +45,26 @@ final class InteractiveContextWrapper implements IContextWrapper
 	
 	private final ExecutorService worker;
 	
+	private final Thread workerThread;
+	
 	private final InteractiveSessionExecutor liveExecutor;
 	
 	private volatile boolean closed;
 	
-	private InteractiveContextWrapper(AutomationContext context, ExecutorService worker,
+	private InteractiveContextWrapper(AutomationContext context, ExecutorService worker, Thread workerThread,
 			InteractiveSessionExecutor liveExecutor)
 	{
 		this.context = context;
 		this.worker = worker;
+		this.workerThread = workerThread;
 		this.liveExecutor = liveExecutor;
 	}
 	
 	static InteractiveContextWrapper create(ContentStream appConfiguration, String[] extendedCommandLineArgs,
 			AutomationEventManager automationEventManager) throws Exception
 	{
+		AtomicReference<Thread> workerThreadRef = new AtomicReference<>();
+		
 		ExecutorService worker = Executors.newSingleThreadExecutor(new ThreadFactory()
 		{
 			@Override
@@ -67,6 +72,7 @@ final class InteractiveContextWrapper implements IContextWrapper
 			{
 				Thread t = new Thread(r, "autox-interactive");
 				t.setDaemon(false);
+				workerThreadRef.set(t);
 				return t;
 			}
 		});
@@ -118,7 +124,7 @@ final class InteractiveContextWrapper implements IContextWrapper
 			throw new InvalidStateException("Interrupted while starting interactive session", ex);
 		}
 		
-		return new InteractiveContextWrapper(contextRef.get(), worker, liveExecutorRef.get());
+		return new InteractiveContextWrapper(contextRef.get(), worker, workerThreadRef.get(), liveExecutorRef.get());
 	}
 	
 	InteractiveSessionExecutor getLiveExecutor()
@@ -130,6 +136,12 @@ final class InteractiveContextWrapper implements IContextWrapper
 	public <T> T execute(Function<AutomationContext, T> func)
 	{
 		ensureOpen();
+		
+		// Already on the live worker: run inline to avoid single-thread submit/get deadlock
+		if(Thread.currentThread() == workerThread)
+		{
+			return func.apply(context);
+		}
 		
 		Future<T> future = worker.submit(() -> func.apply(context));
 		
