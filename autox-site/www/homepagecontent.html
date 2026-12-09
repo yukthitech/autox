@@ -6,12 +6,48 @@
 	
 		<p id="content">
 			AutoX is a template based testing framework in which test cases are written in xml.
-			It combines power of different frameworks like freemarker, jxpath, selenium etc and enables developers to take advantage of this in simple and intuitive way.
+			It combines power of different frameworks like freemarker, jxpath, Playwright (UI), REST, SQL and more,
+			and enables developers to take advantage of this in a simple and intuitive way.
+		</p>
+		<p id="content">
+			Current release: <b>4.0.0</b> (<code>groupId</code>: <code>com.yukthitech</code>).
+			Recommended Maven dependencies: <code>yukthi-automation</code> (launcher) plus <code>yukthi-autox-all</code> (batteries-included aggregator).
 		</p>
 	</div>
 
 	<div class="container-fluid" id="border">
 		<a><img src="img/home/contentimage.png"></a>
+	</div>
+
+	<div class="container-fluid">
+		<p id="data" style="color:black">Maven Modules (4.0.0)</p>
+		<p id="content">
+			AutoX is split into focused modules so you can pull the full stack or only what you need.
+			Always include <code>yukthi-automation</code>. For most projects also add <code>yukthi-autox-all</code> (<code>type=pom</code>).
+		</p>
+		<table class="table table-bordered" style="max-width: 900px;">
+			<thead>
+				<tr>
+					<th>Artifact</th>
+					<th>Purpose</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr><td><code>yukthi-automation</code></td><td>Launcher / runtime (<code>AutomationLauncher</code>)</td></tr>
+				<tr><td><code>yukthi-autox-all</code></td><td>Aggregator POM: lang, REST, SQL, Mongo, Playwright UI, mail, SSH, mock, webutils</td></tr>
+				<tr><td><code>yukthi-autox-common</code></td><td>Core runtime, expressions, shared types</td></tr>
+				<tr><td><code>yukthi-autox-lang</code></td><td>Language / control-flow steps (<code>if</code>, <code>for</code>, <code>try</code>, …)</td></tr>
+				<tr><td><code>yukthi-autox-rest</code></td><td>REST API plugin and steps</td></tr>
+				<tr><td><code>yukthi-autox-sql</code></td><td>RDBMS / SQL plugin and steps</td></tr>
+				<tr><td><code>yukthi-autox-mongo</code></td><td>MongoDB plugin and steps</td></tr>
+				<tr><td><code>yukthi-autox-ui-playwright</code></td><td>Default UI automation (Playwright)</td></tr>
+				<tr><td><code>yukthi-autox-ui-selenium</code></td><td>Opt-in UI automation (Selenium; do not combine with Playwright)</td></tr>
+				<tr><td><code>yukthi-autox-mail</code></td><td>Email plugin and steps</td></tr>
+				<tr><td><code>yukthi-autox-ssh</code></td><td>SSH plugin and steps</td></tr>
+				<tr><td><code>yukthi-autox-mock</code></td><td>HTTP mock server steps</td></tr>
+				<tr><td><code>yukthi-autox-webutils</code></td><td>Shared web helpers</td></tr>
+			</tbody>
+		</table>
 	</div>
 	
 	<div class="container-fluid">
@@ -45,7 +81,8 @@
 
 		<p id="heading"><b>In built support for most common use cases:</b></p>
 		<p id="content">
-			In built support is provided for most common use cases involving SQL, REST, UI, files etc.
+			In built support is provided for most common use cases involving SQL, REST, Playwright UI, MongoDB, mail, SSH, mock servers, files etc.
+			Pick modules by purpose, or use <code>yukthi-autox-all</code> for the full stack.
 		</p>
 		
 		<p id="heading"><b>Extensive logging:</b></p>

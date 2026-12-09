@@ -71,7 +71,7 @@ Required for `s:ui-*` steps when using the default Playwright UI module (`yukthi
 - `action-timeout-millis` caps Playwright actions (click/fill/…); default `3000`.
 - Browsers are pooled process-wide (`-Dautox.playwright.browserPoolSize`, default `1`); each session opens an isolated context (`UiWorkspace`).
 - `browser-type`: `chromium` (default), `firefox`, or `webkit`. Optional: `headless`, `channel`, `download-folder`, `extra-arguments`, `slow-mo`. `user-data-dir` is not supported.
-- See [08-ui-automation.md](08-ui-automation.md) for UI steps (including Playwright-only `ui-log-html-snapshot`, `ui-capture-tracing`, and `ui-capture-network`).
+- See [08-ui-automation.md](08-ui-automation.md) for UI steps (including Playwright-only `ui-log-html-snapshot`, `ui-capture-tracing`, and `ui-start-network-capture` / `ui-end-network-capture`).
 
 ### Slim config for concurrent UI-only runs
 

@@ -13,7 +13,7 @@ This folder contains documentation for LLMs (Cursor, Claude, etc.) to author Aut
 
 | File | Topic |
 |------|-------|
-| [01-getting-started.md](01-getting-started.md) | Maven setup (`yukthi-autox-all`), project layout, launch command |
+| [01-getting-started.md](01-getting-started.md) | Maven setup (`4.0.0`, `yukthi-autox-all`), module purposes, project layout, launch command |
 | [02-app-configuration.md](02-app-configuration.md) | `app-configuration.xml`, REST and Playwright (UI) plugins |
 | [03-test-suite-xml.md](03-test-suite-xml.md) | `<testData>`, global setup/cleanup, execution order |
 | [04-test-cases.md](04-test-cases.md) | `<testCase>` anatomy, dependencies, groups, validations |

@@ -8,24 +8,53 @@ AutoX is a generic testing-tool developed in java but can be used for any platfo
 
 <ol>
 	<li>
-		<B>Setting up Maven Project</B>: Create a Maven project with following repository and dependency:<BR/><BR/>
+		<B>Setting up Maven Project</B>: Create a Maven project with the Yukthi repository and AutoX <b>4.0.0</b> dependencies.
+		Recommended: the launcher plus the batteries-included aggregator:<BR/><BR/>
 <pre><code class="xml">
 &lt;repository&gt;
 	&lt;id&gt;yukthitech&lt;/id&gt;
 	&lt;name&gt;yukthitech&lt;/name&gt;
-	&lt;url&gt;https://oss.sonatype.org/content/groups/public &lt;/url&gt;
-	&lt;snapshots&gt;
-		&lt;enabled&gt;true&lt;/enabled&gt;
-	&lt;/snapshots&gt;
+	&lt;url&gt;https://oss.sonatype.org/content/groups/public&lt;/url&gt;
 &lt;/repository&gt;
 
+&lt;!-- Runtime / AutomationLauncher --&gt;
 &lt;dependency&gt;
 	&lt;groupId&gt;com.yukthitech&lt;/groupId&gt;
 	&lt;artifactId&gt;yukthi-automation&lt;/artifactId&gt;
-	&lt;version&gt;1.0-SNAPSHOT&lt;/version&gt;
+	&lt;version&gt;4.0.0&lt;/version&gt;
+&lt;/dependency&gt;
+
+&lt;!-- Lang, REST, SQL, Mongo, Playwright UI, mail, SSH, mock, webutils --&gt;
+&lt;dependency&gt;
+	&lt;groupId&gt;com.yukthitech&lt;/groupId&gt;
+	&lt;artifactId&gt;yukthi-autox-all&lt;/artifactId&gt;
+	&lt;version&gt;4.0.0&lt;/version&gt;
+	&lt;type&gt;pom&lt;/type&gt;
 &lt;/dependency&gt;
 </code></pre>
-<BR/>
+		<BR/>
+		Or keep <code>yukthi-automation</code> and add only the feature modules you need:
+
+		<table style="margin-top: 1em; border-collapse: collapse; width: 100%; max-width: 48em;">
+			<tr>
+				<th style="text-align: left; border-bottom: 1px solid #ccc; padding: 0.3em 0.6em;">Artifact</th>
+				<th style="text-align: left; border-bottom: 1px solid #ccc; padding: 0.3em 0.6em;">Purpose</th>
+			</tr>
+			<tr><td style="padding: 0.3em 0.6em;"><code>yukthi-automation</code></td><td style="padding: 0.3em 0.6em;">Launcher / runtime (<code>AutomationLauncher</code>)</td></tr>
+			<tr><td style="padding: 0.3em 0.6em;"><code>yukthi-autox-all</code></td><td style="padding: 0.3em 0.6em;">Full-stack aggregator POM (includes Playwright UI, not Selenium)</td></tr>
+			<tr><td style="padding: 0.3em 0.6em;"><code>yukthi-autox-common</code></td><td style="padding: 0.3em 0.6em;">Core runtime, expressions, shared types</td></tr>
+			<tr><td style="padding: 0.3em 0.6em;"><code>yukthi-autox-lang</code></td><td style="padding: 0.3em 0.6em;">Language / control-flow steps</td></tr>
+			<tr><td style="padding: 0.3em 0.6em;"><code>yukthi-autox-rest</code></td><td style="padding: 0.3em 0.6em;">REST API plugin and steps</td></tr>
+			<tr><td style="padding: 0.3em 0.6em;"><code>yukthi-autox-sql</code></td><td style="padding: 0.3em 0.6em;">RDBMS / SQL plugin and steps</td></tr>
+			<tr><td style="padding: 0.3em 0.6em;"><code>yukthi-autox-mongo</code></td><td style="padding: 0.3em 0.6em;">MongoDB plugin and steps</td></tr>
+			<tr><td style="padding: 0.3em 0.6em;"><code>yukthi-autox-ui-playwright</code></td><td style="padding: 0.3em 0.6em;">Default UI automation (Playwright)</td></tr>
+			<tr><td style="padding: 0.3em 0.6em;"><code>yukthi-autox-ui-selenium</code></td><td style="padding: 0.3em 0.6em;">Opt-in UI automation (Selenium; do not combine with Playwright)</td></tr>
+			<tr><td style="padding: 0.3em 0.6em;"><code>yukthi-autox-mail</code></td><td style="padding: 0.3em 0.6em;">Email plugin and steps</td></tr>
+			<tr><td style="padding: 0.3em 0.6em;"><code>yukthi-autox-ssh</code></td><td style="padding: 0.3em 0.6em;">SSH plugin and steps</td></tr>
+			<tr><td style="padding: 0.3em 0.6em;"><code>yukthi-autox-mock</code></td><td style="padding: 0.3em 0.6em;">HTTP mock server steps</td></tr>
+			<tr><td style="padding: 0.3em 0.6em;"><code>yukthi-autox-webutils</code></td><td style="padding: 0.3em 0.6em;">Shared web helpers</td></tr>
+		</table>
+		<BR/>
 	</li>
 
 	<li>

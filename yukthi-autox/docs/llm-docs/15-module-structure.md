@@ -1,6 +1,6 @@
 # AutoX Module Structure & UI Drivers
 
-Current Maven layout (AutoX **4.0.0-SNAPSHOT**) and how Playwright / Selenium UI modules fit together.
+Current Maven layout (AutoX **4.0.0**) and how Playwright / Selenium UI modules fit together.
 
 **Related:** [01-getting-started.md](01-getting-started.md), [08-ui-automation.md](08-ui-automation.md), [reference/plugins.md](reference/plugins.md)
 
@@ -57,12 +57,21 @@ flowchart TB
   auto --> lang
 ```
 
-| Artifact | Role |
-|----------|------|
+| Artifact | Purpose |
+|----------|---------|
+| **yukthi-automation** | Core launcher jar (`AutomationLauncher`). Depends on `yukthi-autox-common` and **`yukthi-autox-lang`**; use with `yukthi-autox-all` or selected feature modules. |
 | **yukthi-autox-all** | Recommended consumer dependency (`type=pom`). Includes Playwright UI + lang/sql/mongo/rest/mail/ssh/mock/webutils. |
-| **yukthi-automation** | Core launcher jar (`AutomationLauncher`). Depends on `yukthi-autox-common` and **`yukthi-autox-lang`** (control-flow steps by default); use with `yukthi-autox-all` (or selected feature modules) for other plugins/steps. |
+| **yukthi-autox-common** | Core runtime, expressions, shared types (transitive for feature modules). |
+| **yukthi-autox-lang** | Language / control-flow steps (`if`, `for`, `try`, …). |
+| **yukthi-autox-rest** | REST API plugin and steps (`<rest-plugin>`). |
+| **yukthi-autox-sql** | RDBMS / SQL plugin and steps (`<db-plugin>`). |
+| **yukthi-autox-mongo** | MongoDB plugin and steps (`<mongo-plugin>`). |
 | **yukthi-autox-ui-playwright** | Default UI stack: `<playwright-plugin>`, Playwright-backed `ui-*` steps. |
-| **yukthi-autox-ui-selenium** | Legacy/opt-in UI stack: `<selenium-plugin>`, Selenium-backed `ui-*` steps. |
+| **yukthi-autox-ui-selenium** | Opt-in UI stack: `<selenium-plugin>`, Selenium-backed `ui-*` steps. |
+| **yukthi-autox-mail** | Email plugin and steps. |
+| **yukthi-autox-ssh** | SSH plugin and steps. |
+| **yukthi-autox-mock** | HTTP mock server steps. |
+| **yukthi-autox-webutils** | Shared web helpers. |
 
 ---
 
@@ -103,7 +112,7 @@ Test XML locators (`id:`, `xpath:`, `css:`, …) and shared step tags (`ui-click
 |------|-------------|
 | `s:ui-log-html-snapshot` | MHTML snapshot via CDP (typically Chromium) |
 | `s:ui-capture-tracing` | Playwright tracing zip for nested steps |
-| `s:ui-capture-network` | xhr/fetch capture zip (per-call JSON + body files) for nested steps |
+| `s:ui-start-network-capture` / `s:ui-end-network-capture` | xhr/fetch capture zip (per-call JSON + body files) between start and end |
 
 ### Playwright-only Java API
 
@@ -137,7 +146,7 @@ Details and examples: [08-ui-automation.md](08-ui-automation.md).
 
 - Java type: `com.yukthitech.autox.plugin.ui.SeleniumPlugin`
 - Requires local browser driver binaries
-- Does **not** provide `ui-log-html-snapshot`, `ui-capture-tracing`, or `ui-capture-network`
+- Does **not** provide `ui-log-html-snapshot`, `ui-capture-tracing`, or `ui-start-network-capture` / `ui-end-network-capture`
 
 ---
 
@@ -152,7 +161,7 @@ Details and examples: [08-ui-automation.md](08-ui-automation.md).
 
 ## Consumer checklist
 
-1. Depend on `yukthi-autox-all` **4.0.0-SNAPSHOT** (`type=pom`) unless you need a custom module set.
+1. Depend on `yukthi-autox-all` **4.0.0** (`type=pom`) unless you need a custom module set.
 2. Configure `<playwright-plugin>` for UI (not `<selenium-plugin>`, unless you opted into Selenium).
 3. Keep suite cleanup with `<s:ui-quit-session/>`.
 4. Use Playwright-only steps when you need MHTML, report-attached tracing, or network capture; use `waitForSmartNetworkIdle()` / `startNetworkMonitor()` / `startNetworkCapture()` / `startTracing()` for Java-owned network wait, capture, or temp-file tracing.

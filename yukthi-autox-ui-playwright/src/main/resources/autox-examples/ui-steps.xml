@@ -196,22 +196,34 @@
 		</example>
 	</collection>
 
-	<collection name="com.yukthitech.autox.plugin.ui.steps.CaptureNetworkStep">
+	<collection name="com.yukthitech.autox.plugin.ui.steps.StartNetworkCaptureStep">
 		<example>
-			<description>Capturing xhr/fetch network calls for ui steps execution</description>
+			<description>Starting xhr/fetch network capture for following ui steps</description>
 			
 			<content><![CDATA[
-				<s:ui-capture-network file-name="filledForm-apis.zip">
-					<s:ui-goto-page uri="/form.html" />
-					<s:ui-fill-form locator="id:sampleForm">
-						<data>
-							{
-								"name": "kranthi",
-								"id:genderDropDown": "male"
-							}
-						</data>
-					</s:ui-fill-form>
-				</s:ui-capture-network>
+				<s:ui-start-network-capture file-name="filledForm-apis.zip"/>
+				<s:ui-goto-page uri="/form.html" />
+				<s:ui-fill-form locator="id:sampleForm">
+					<data>
+						{
+							"name": "kranthi",
+							"id:genderDropDown": "male"
+						}
+					</data>
+				</s:ui-fill-form>
+				<s:ui-end-network-capture/>
+			]]></content>
+		</example>
+	</collection>
+
+	<collection name="com.yukthitech.autox.plugin.ui.steps.EndNetworkCaptureStep">
+		<example>
+			<description>Finalizing xhr/fetch network capture and logging the zip</description>
+			
+			<content><![CDATA[
+				<s:ui-start-network-capture file-name="filledForm-apis.zip"/>
+				<s:ui-goto-page uri="/form.html" />
+				<s:ui-end-network-capture/>
 			]]></content>
 		</example>
 	</collection>

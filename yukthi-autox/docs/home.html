@@ -111,27 +111,23 @@
 		<li>
 			<B>Pluggable: </B>
 			Framework is fully pluggable and can be used to test anything. Custom steps and validators can be added to use existing or custom plugins.
-			Currently supported: REST API testing, UI Automation, SQL Scripts.
+			Currently supported: REST API testing, Playwright UI automation, SQL, MongoDB, mail, SSH, mock servers, and more.
+			AutoX <b>4.0.0</b> ships as Maven modules (<code>yukthi-automation</code> + <code>yukthi-autox-all</code>, or pick feature modules by purpose).
 			
-			Plugins for steps/validators can be defined in application confiugration xml as shown below
+			Plugins for steps/validators can be defined in application configuration xml as shown below
 			
 			<br/><br/>
 			<pre><code class="xml">
 &lt;wrap:plugins&gt;
 
-	&lt;!-- Selenium plugin for web based automation --&gt;	
-	&lt;selenium-plugin&gt;
+	&lt;!-- Playwright plugin for web based automation (default UI module) --&gt;	
+	&lt;playwright-plugin&gt;
 		&lt;base-url&gt;#{base.url}&lt;/base-url&gt;
 		
 		&lt;wrap:drivers&gt;
-			&lt;driver name="firefox" class-name="org.openqa.selenium.firefox.FirefoxDriver"&gt;
-				&lt;system-property name="webdriver.gecko.driver"&gt;./drivers/geckodriver.exe&lt;/system-property&gt;
-			&lt;/driver&gt;
-			&lt;driver name="chrome" class-name="org.openqa.selenium.chrome.ChromeDriver"&gt;
-				&lt;system-property name="webdriver.chrome.driver"&gt;./drivers/chromedriver.exe&lt;/system-property&gt;
-			&lt;/driver&gt;
+			&lt;driver name="autoxChrome" browser-type="chromium" default="true" headless="false"/&gt;
 		&lt;/wrap:drivers&gt;
-	&lt;/selenium-plugin&gt;
+	&lt;/playwright-plugin&gt;
 
 	&lt;!-- Db plugin for sql base steps --&gt;
 	&lt;db-plugin&gt;

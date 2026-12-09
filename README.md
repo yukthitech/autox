@@ -47,9 +47,9 @@ Prism is intentionally specialized for AutoX workflows rather than being a gener
 
 ## Maven dependencies for applications
 
-Current AutoX version: **`4.0.0-SNAPSHOT`** (`groupId`: `com.yukthitech`).
+Current AutoX version: **`4.0.0`** (`groupId`: `com.yukthitech`).
 
-Add the Yukthi repository (required for snapshots):
+Add the Yukthi repository:
 
 ```xml
 <repository>
@@ -71,14 +71,14 @@ Use the launcher plus the batteries-included aggregator:
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-automation</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
 </dependency>
 
 <!-- Lang, REST, SQL, Mongo, Playwright UI, mail, SSH, mock, webutils -->
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-autox-all</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
     <type>pom</type>
 </dependency>
 ```
@@ -93,7 +93,7 @@ Always include the launcher, then add only the feature modules you need:
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-automation</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
@@ -116,22 +116,22 @@ Example — REST + Playwright UI only:
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-automation</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
 </dependency>
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-autox-lang</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
 </dependency>
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-autox-rest</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
 </dependency>
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-autox-ui-playwright</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
@@ -141,22 +141,22 @@ Example — REST + SQL (no UI):
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-automation</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
 </dependency>
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-autox-lang</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
 </dependency>
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-autox-rest</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
 </dependency>
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-autox-sql</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
@@ -166,17 +166,17 @@ Example — Selenium UI instead of Playwright (exclude Playwright from the class
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-automation</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
 </dependency>
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-autox-lang</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
 </dependency>
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-autox-ui-selenium</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 

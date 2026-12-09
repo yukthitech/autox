@@ -15,44 +15,28 @@
  */
 package com.yukthitech.autox.plugin.ui.steps;
 
-import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
-
-import org.apache.commons.io.FileUtils;
-
 import com.yukthitech.autox.Executable;
 import com.yukthitech.autox.Group;
-import com.yukthitech.autox.IStep;
-import com.yukthitech.autox.IStepContainer;
 import com.yukthitech.autox.Param;
 import com.yukthitech.autox.SourceType;
-import com.yukthitech.autox.common.SkipParsing;
 import com.yukthitech.autox.context.AutomationContext;
 import com.yukthitech.autox.context.ReportLogFile;
 import com.yukthitech.autox.exec.report.IExecutionLogger;
-import com.yukthitech.autox.exec.report.LogLevel;
 import com.yukthitech.autox.plugin.ui.NetworkCapture;
 import com.yukthitech.autox.plugin.ui.PlaywrightPlugin;
 import com.yukthitech.autox.plugin.ui.PlaywrightPluginSession;
+import com.yukthitech.utils.exceptions.InvalidStateException;
 
 /**
- * Captures xhr/fetch network calls for all child steps and adds a zip (per-call JSON + body files) to the log.
+ * Starts xhr/fetch network capture. Pair with {@link EndNetworkCaptureStep} to finalize the zip log file.
  * 
  * @author akiran
  */
-@Executable(name = "uiCaptureNetwork", group = Group.Ui, requiredPluginTypes = PlaywrightPlugin.class,
-		message = "Captures xhr/fetch network calls for all the steps under current step into a zip of JSON + body files")
-public class CaptureNetworkStep extends AbstractUiStep implements IStepContainer
+@Executable(name = "uiStartNetworkCapture", group = Group.Ui, requiredPluginTypes = PlaywrightPlugin.class,
+		message = "Starts xhr/fetch network capture. Use ui-end-network-capture to finalize the zip of JSON + body files")
+public class StartNetworkCaptureStep extends AbstractUiStep
 {
 	private static final long serialVersionUID = 1L;
-
-	/**
-	 * Group of steps/validations to be executed as part of this step.
-	 */
-	@SkipParsing
-	@Param(description = "Group of steps/validations to be executed while network capture is active.")
-	private List<IStep> steps = new ArrayList<IStep>();
 
 	/**
 	 * Name of the network capture zip file to be created.
@@ -60,21 +44,6 @@ public class CaptureNetworkStep extends AbstractUiStep implements IStepContainer
 	@Param(name = "file-name", description = "Name of the network capture zip file to be created. .zip extension is appended if needed.",
 			sourceType = SourceType.EXPRESSION)
 	private Object fileName;
-
-	/* (non-Javadoc)
-	 * @see com.yukthitech.autox.IStepContainer#addStep(com.yukthitech.autox.IStep)
-	 */
-	@Override
-	public void addStep(IStep step)
-	{
-		steps.add(step);
-	}
-
-	@Override
-	public List<IStep> getSteps()
-	{
-		return steps;
-	}
 
 	public void setFileName(Object fileName)
 	{
@@ -84,38 +53,21 @@ public class CaptureNetworkStep extends AbstractUiStep implements IStepContainer
 	@Override
 	public void execute(AutomationContext context, IExecutionLogger exeLogger) throws Exception
 	{
+		if(context.getInternalAttribute(NetworkCaptureState.INTERNAL_ATTR_KEY) != null)
+		{
+			throw new InvalidStateException("Network capture is already active. Nested network capture is not supported.");
+		}
+
 		String nameStr = String.valueOf(fileName);
 		exeLogger.debug("Network capture started with file-name: {}", nameStr);
 
 		ReportLogFile reportZip = exeLogger.createFile(nameStr, ".zip");
-		PlaywrightPluginSession session = AutomationContext.getInstance().getExecutionContextManager()
+		PlaywrightPluginSession session = context.getExecutionContextManager()
 				.getPluginSession(PlaywrightPlugin.class);
 		NetworkCapture networkCapture = session.ui(driverName).startNetworkCapture();
 
-		try
-		{
-			AutomationContext.getInstance().getStepsExecutor().execute(steps, null, null);
-		}finally
-		{
-			File tempZip = null;
-
-			try
-			{
-				tempZip = networkCapture.finish();
-				FileUtils.copyFile(tempZip, reportZip.getFile());
-
-				exeLogger.logFile("Network capture is generated", LogLevel.INFO, reportZip);
-			}catch(Exception ex)
-			{
-				exeLogger.warn("Network capture could not be finalized. Error: {}", "" + ex);
-			}finally
-			{
-				if(tempZip != null)
-				{
-					tempZip.delete();
-				}
-			}
-		}
+		context.setInternalAttribute(NetworkCaptureState.INTERNAL_ATTR_KEY,
+				new NetworkCaptureState(networkCapture, reportZip));
 	}
 
 	/* (non-Javadoc)
@@ -125,7 +77,7 @@ public class CaptureNetworkStep extends AbstractUiStep implements IStepContainer
 	public String toString()
 	{
 		StringBuilder builder = new StringBuilder();
-		builder.append("Capture Network [");
+		builder.append("Start Network Capture [");
 		builder.append("File-name: ").append(fileName);
 		builder.append("]");
 		return builder.toString();

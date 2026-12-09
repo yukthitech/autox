@@ -2,6 +2,8 @@
 
 AutoX is a Java-based XML-driven automation framework for REST, UI (Playwright), SQL, and general integration testing.
 
+Current release: **4.0.0** (`groupId`: `com.yukthitech`).
+
 ## Maven dependency
 
 Add the Yukthi repository, the launcher, and the batteries-included aggregator to your `pom.xml`:
@@ -11,28 +13,43 @@ Add the Yukthi repository, the launcher, and the batteries-included aggregator t
     <id>yukthitech</id>
     <name>yukthitech</name>
     <url>https://oss.sonatype.org/content/groups/public</url>
-    <snapshots>
-        <enabled>true</enabled>
-    </snapshots>
 </repository>
 
 <!-- Runtime / AutomationLauncher -->
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-automation</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
 </dependency>
 
 <!-- Lang, REST, SQL, Mongo, Playwright UI, mail, SSH, mock, webutils -->
 <dependency>
     <groupId>com.yukthitech</groupId>
     <artifactId>yukthi-autox-all</artifactId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.0</version>
     <type>pom</type>
 </dependency>
 ```
 
 `yukthi-autox-all` pulls in language, REST, SQL, MongoDB, mail, SSH, mock, webutils, and **Playwright UI** modules.
+
+## AutoX modules and purposes
+
+| Artifact | Purpose |
+|----------|---------|
+| `yukthi-automation` | Launcher / runtime (`AutomationLauncher`) |
+| `yukthi-autox-all` | Full-stack aggregator POM (includes Playwright UI, not Selenium) |
+| `yukthi-autox-common` | Core runtime, expressions, shared types |
+| `yukthi-autox-lang` | Language / control-flow steps (`if`, `for`, `try`, …) |
+| `yukthi-autox-rest` | REST API plugin and steps (`<rest-plugin>`) |
+| `yukthi-autox-sql` | RDBMS / SQL plugin and steps (`<db-plugin>`) |
+| `yukthi-autox-mongo` | MongoDB plugin and steps (`<mongo-plugin>`) |
+| `yukthi-autox-ui-playwright` | Default UI automation (`<playwright-plugin>`) |
+| `yukthi-autox-ui-selenium` | Opt-in UI automation (`<selenium-plugin>`; do not combine with Playwright) |
+| `yukthi-autox-mail` | Email plugin and steps |
+| `yukthi-autox-ssh` | SSH plugin and steps |
+| `yukthi-autox-mock` | HTTP mock server steps |
+| `yukthi-autox-webutils` | Shared web helpers |
 
 For a slimmer classpath, keep `yukthi-automation` (which already includes language/control-flow via `yukthi-autox-lang`) and add only the feature modules you need (for example `yukthi-autox-rest`). For UI, add **either** `yukthi-autox-ui-playwright` **or** `yukthi-autox-ui-selenium` — never both (duplicate `ui-*` step names).
 

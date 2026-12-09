@@ -326,13 +326,14 @@ See also [16-local-process-session.md](16-local-process-session.md).
 </s:ui-capture-tracing>
 
 <!-- xhr/fetch network capture zip (per-call JSON + external body files). Playwright-only. -->
-<s:ui-capture-network file-name="filledForm-apis.zip">
+<s:ui-start-network-capture file-name="filledForm-apis.zip"/>
     <s:ui-goto-page uri="/form.html"/>
     <s:ui-fill-form locator="id:sampleForm">
         <data>{"name": "kranthi", "id:genderDropDown": "male"}</data>
     </s:ui-fill-form>
-</s:ui-capture-network>
+<s:ui-end-network-capture/>
 ```
+
 
 Open a tracing zip with the [Playwright Trace Viewer](https://playwright.dev/docs/trace-viewer).
 
@@ -344,7 +345,7 @@ The network capture zip contains one `NNNNN.json` metadata file per xhr/fetch ca
 |------|---------|
 | `s:ui-log-html-snapshot` | Save current page as MHTML in the log (`name`, optional `message`, `level`) |
 | `s:ui-capture-tracing` | Wrap child steps; write a Playwright `.zip` trace to the log (`name`) |
-| `s:ui-capture-network` | Wrap child steps; write xhr/fetch capture `.zip` to the log (`file-name`) |
+| `s:ui-start-network-capture` / `s:ui-end-network-capture` | Start/end xhr/fetch capture; write `.zip` to the log (`file-name` on start) |
 
 ## Smart wait for network idle (ignore polling APIs)
 
@@ -404,9 +405,9 @@ Set<String> newPolling = ui.waitForSmartNetworkIdle(
 
 In-process / host embedding: call only from an **execution thread** — see [16-local-process-session.md](16-local-process-session.md).
 
-## Network capture (XML step)
+## Network capture (XML steps)
 
-Prefer **`s:ui-capture-network`** when xhr/fetch calls during nested steps should be attached to the AutoX execution log as a zip (`file-name`). Each call is one JSON file plus external raw body files.
+Prefer **`s:ui-start-network-capture`** / **`s:ui-end-network-capture`** when xhr/fetch calls between those steps should be attached to the AutoX execution log as a zip (`file-name` on start). Nested captures are not supported. Each call is one JSON file plus external raw body files.
 
 Prefer **`startNetworkMonitor()`** (below) when Java code needs live `Request`/`Response` objects without writing a report zip. Prefer **`startNetworkCapture()`** when Java should own the temp zip (`NetworkCapture.finish()`).
 

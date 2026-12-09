@@ -52,40 +52,6 @@ Auto-generated reference for `Group.Ui` steps. Use step tags with the `s:` names
 ```
 
 
-### s:ui-capture-network
-
-- **Title**: ui capture network
-- **Group**: Ui
-- **Description**: Captures xhr/fetch network calls for all the steps under current step into a zip of JSON + body files
-- **Java type**: `com.yukthitech.autox.plugin.ui.steps.CaptureNetworkStep`
-- **Required plugins**: PlaywrightPlugin
-
-**Attributes:**
-
-- `disable-logging` — Flag indicating if logging has to be disabled for current step. Default: false Type: `boolean`
-- `driver-name` — Name of the driver to be used for the step. Defaults to default driver. Type: `java.lang.String`
-- `file-name` (mandatory) — Name of the network capture zip file to be created. .zip extension is appended if needed. Type: `java.lang.Object`
-- `steps` (mandatory) — Group of steps/validations to be executed while network capture is active. Type: `java.util.List<com.yukthitech.autox.IStep>`
-
-**Example:**
-
-*Capturing xhr/fetch network calls for ui steps execution*
-
-```xml
-<s:ui-capture-network file-name="filledForm-apis.zip">
-					<s:ui-goto-page uri="/form.html" />
-					<s:ui-fill-form locator="id:sampleForm">
-						<data>
-							{
-								"name": "kranthi",
-								"id:genderDropDown": "male"
-							}
-						</data>
-					</s:ui-fill-form>
-				</s:ui-capture-network>
-```
-
-
 ### s:ui-click
 
 - **Title**: ui click
@@ -191,6 +157,28 @@ Auto-generated reference for `Group.Ui` steps. Use step tags with the `s:` names
 - `driver-name` — Name of the driver to be used for the step. Defaults to default driver. Type: `java.lang.String`
 - `parent-element` — Parent element (Ui-element or ui-locator or attr-name of parent ui-element) under which current operation should be performed. If not specified, fetches globally. Type: `java.lang.Object`
 - `source` (mandatory) — Locator of element which needs to be dragged Type: `java.lang.String`
+
+### s:ui-end-network-capture
+
+- **Title**: ui end network capture
+- **Group**: Ui
+- **Description**: Finalizes xhr/fetch network capture started by ui-start-network-capture and logs the zip of JSON + body files
+- **Java type**: `com.yukthitech.autox.plugin.ui.steps.EndNetworkCaptureStep`
+- **Required plugins**: PlaywrightPlugin
+
+**Attributes:**
+
+- `disable-logging` — Flag indicating if logging has to be disabled for current step. Default: false Type: `boolean`
+
+**Example:**
+
+*Finalizing xhr/fetch network capture and logging the zip*
+
+```xml
+<s:ui-start-network-capture file-name="filledForm-apis.zip"/>
+				<s:ui-goto-page uri="/form.html" />
+				<s:ui-end-network-capture/>
+```
 
 ### s:ui-execute-js
 
@@ -565,6 +553,38 @@ For in-browser AJAX/fetch patterns, see [08-ui-automation.md](../08-ui-automatio
 - `parent-element` — Parent element (Ui-element or ui-locator or attr-name of parent ui-element) under which current operation should be performed. If not specified, fetches globally. Type: `java.lang.Object`
 - `press-enter-at-end` — If true, an enter-key press will be simulated on target element after populating value. Default: false Type: `boolean`
 - `value` — Value to be filled with. Defaults to empty string. Type: `java.lang.Object`
+
+### s:ui-start-network-capture
+
+- **Title**: ui start network capture
+- **Group**: Ui
+- **Description**: Starts xhr/fetch network capture. Use ui-end-network-capture to finalize the zip of JSON + body files
+- **Java type**: `com.yukthitech.autox.plugin.ui.steps.StartNetworkCaptureStep`
+- **Required plugins**: PlaywrightPlugin
+
+**Attributes:**
+
+- `disable-logging` — Flag indicating if logging has to be disabled for current step. Default: false Type: `boolean`
+- `driver-name` — Name of the driver to be used for the step. Defaults to default driver. Type: `java.lang.String`
+- `file-name` (mandatory) — Name of the network capture zip file to be created. .zip extension is appended if needed. Type: `java.lang.Object`
+
+**Example:**
+
+*Starting xhr/fetch network capture for following ui steps*
+
+```xml
+<s:ui-start-network-capture file-name="filledForm-apis.zip"/>
+				<s:ui-goto-page uri="/form.html" />
+				<s:ui-fill-form locator="id:sampleForm">
+					<data>
+						{
+							"name": "kranthi",
+							"id:genderDropDown": "male"
+						}
+					</data>
+				</s:ui-fill-form>
+				<s:ui-end-network-capture/>
+```
 
 ### s:ui-store-cookies
 
