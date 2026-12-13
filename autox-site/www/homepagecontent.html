@@ -23,29 +23,32 @@
 		<p id="data" style="color:black">Maven Modules (4.0.0)</p>
 		<p id="content">
 			AutoX is split into focused modules so you can pull the full stack or only what you need.
-			Always include <code>yukthi-automation</code>. For most projects also add <code>yukthi-autox-all</code> (<code>type=pom</code>).
+			<code>yukthi-automation</code> is <b>required by default</b>; all other modules are add-ons.
 		</p>
 		<table class="table table-bordered" style="max-width: 900px;">
 			<thead>
 				<tr>
 					<th>Artifact</th>
+					<th>Type</th>
 					<th>Purpose</th>
 				</tr>
 			</thead>
 			<tbody>
-				<tr><td><code>yukthi-automation</code></td><td>Launcher / runtime (<code>AutomationLauncher</code>)</td></tr>
-				<tr><td><code>yukthi-autox-all</code></td><td>Aggregator POM: lang, REST, SQL, Mongo, Playwright UI, mail, SSH, mock, webutils</td></tr>
-				<tr><td><code>yukthi-autox-common</code></td><td>Core runtime, expressions, shared types</td></tr>
-				<tr><td><code>yukthi-autox-lang</code></td><td>Language / control-flow steps (<code>if</code>, <code>for</code>, <code>try</code>, …)</td></tr>
-				<tr><td><code>yukthi-autox-rest</code></td><td>REST API plugin and steps</td></tr>
-				<tr><td><code>yukthi-autox-sql</code></td><td>RDBMS / SQL plugin and steps</td></tr>
-				<tr><td><code>yukthi-autox-mongo</code></td><td>MongoDB plugin and steps</td></tr>
-				<tr><td><code>yukthi-autox-ui-playwright</code></td><td>Default UI automation (Playwright)</td></tr>
-				<tr><td><code>yukthi-autox-ui-selenium</code></td><td>Opt-in UI automation (Selenium; do not combine with Playwright)</td></tr>
-				<tr><td><code>yukthi-autox-mail</code></td><td>Email plugin and steps</td></tr>
-				<tr><td><code>yukthi-autox-ssh</code></td><td>SSH plugin and steps</td></tr>
-				<tr><td><code>yukthi-autox-mock</code></td><td>HTTP mock server steps</td></tr>
-				<tr><td><code>yukthi-autox-webutils</code></td><td>Shared web helpers</td></tr>
+				<tr>
+					<td><code>yukthi-automation</code></td>
+					<td><b>Required</b></td>
+					<td>Launcher / runtime (<code>AutomationLauncher</code>). Includes the core runtime and <code>yukthi-autox-lang</code> (language / control-flow steps like <code>if</code>, <code>for</code>, <code>try</code>), so these do not need to be added separately.</td>
+				</tr>
+				<tr><td><code>yukthi-autox-all</code></td><td>Add-on (aggregator)</td><td>Aggregator POM that pulls in the add-ons below: REST, SQL, Mongo, Playwright UI, mail, SSH, mock, webutils</td></tr>
+				<tr><td><code>yukthi-autox-rest</code></td><td>Add-on</td><td>REST API plugin and steps</td></tr>
+				<tr><td><code>yukthi-autox-sql</code></td><td>Add-on</td><td>RDBMS / SQL plugin and steps</td></tr>
+				<tr><td><code>yukthi-autox-mongo</code></td><td>Add-on</td><td>MongoDB plugin and steps</td></tr>
+				<tr><td><code>yukthi-autox-ui-playwright</code></td><td>Add-on</td><td>Default UI automation (Playwright)</td></tr>
+				<tr><td><code>yukthi-autox-ui-selenium</code></td><td>Add-on (opt-in)</td><td>UI automation using Selenium (do not combine with Playwright)</td></tr>
+				<tr><td><code>yukthi-autox-mail</code></td><td>Add-on</td><td>Email plugin and steps</td></tr>
+				<tr><td><code>yukthi-autox-ssh</code></td><td>Add-on</td><td>SSH plugin and steps</td></tr>
+				<tr><td><code>yukthi-autox-mock</code></td><td>Add-on</td><td>HTTP mock server steps</td></tr>
+				<tr><td><code>yukthi-autox-webutils</code></td><td>Add-on</td><td>Shared web helpers</td></tr>
 			</tbody>
 		</table>
 	</div>
